@@ -8,4 +8,4 @@
 # hashes of its whole transitive closure, into requirements.txt next door.
 # Both are bumped by Dependabot; regenerate by hand with the command that
 # file records.
-pyyaml==6.0.3
+pyyaml==6.0.4
