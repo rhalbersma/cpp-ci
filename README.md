@@ -249,7 +249,7 @@ that suite.
 | The caller's test suite | Workflows |
 | :---------------------- | :-------- |
 | Configured, built and run under `ctest` | the six ladder workflows, `emscripten.yml`, `s390x.yml`, `sanitizers.yml`, `coverage.yml` |
-| Configured and built, not run | `codeql.yml`, `msvc-analyze.yml` |
+| Configured and built, not run | `codeql.yml` (its per-header units only), `msvc-analyze.yml` |
 | Configured off; a consumer built instead | `consumption.yml` |
 | Configured for a compile database only | `clang-tidy.yml` |
 | Not configured at all | `clang-format.yml`, `actionlint.yml`, `scorecard.yml`, `compile-budget.yml` |
@@ -598,7 +598,7 @@ whole ladder rather than one rung.
 | :------- | :------- | :------------ | :--- |
 | [`clang-tidy.yml`](.github/workflows/clang-tidy.yml) | the caller's `.clang-tidy`, over the public headers, their per-header translation units and the test sources | all three `clang` | `<job> / all` |
 | [`msvc-analyze.yml`](.github/workflows/msvc-analyze.yml) | MSVC's `/analyze`, in the role clang-tidy fills on the other side | all three `msvc` | `<job> / all` |
-| [`codeql.yml`](.github/workflows/codeql.yml) | the `c-cpp` `security-extended` query suite | stable `gcc` | `<job> / Analyze` |
+| [`codeql.yml`](.github/workflows/codeql.yml) | the `c-cpp` `security-extended` query suite, over the per-header translation units | stable `gcc` | `<job> / Analyze` |
 
 A finding fails the run in every case — `WarningsAsErrors` on the clang-tidy
 side, `warnings_as_errors: true` by default on the MSVC side — because a check
@@ -616,6 +616,19 @@ toolchain; its extractor runs front-end side, so that rung is also the standard
 library the analysis sees. `clang-tidy.yml` configures a compile database and
 never builds the library, which is why it appears under that line in the table
 above.
+
+`codeql.yml` builds only the targets its `build_targets` regex matches, by
+default `^header\.`: the self-sufficiency units a caller's CMake generates, one
+per public header. Those hold every line a header-only library ships, once
+each; the test suite includes the same headers again in hundreds of units, and
+under CodeQL's tracing that took the build to an hour and the analysis to
+another before a verdict on the same code. What the narrower build gives up is
+the test suite's instantiations: a template is extracted as written, and a
+query that follows data through a particular instantiation sees only the ones
+the headers themselves make. A caller wanting those back passes
+`build_targets: ""`, or a regex of its own; listing targets needs the Ninja
+generator, the default, and a regex matching nothing fails the run rather than
+analyse an empty database.
 
 `clang-tidy.yml` makes four passes, and three of them are named by a directory
 rather than a pattern — the same three a CMake project already has:
