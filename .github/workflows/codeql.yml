@@ -78,6 +78,18 @@ on:
         type: string
         required: false
         default: Ninja
+      build_targets:
+        description: >
+          Extended regular expression over the build's targets: only those it
+          matches are built, and so extracted. The default takes the per-header
+          self-sufficiency units, one translation unit per public header, which
+          is every line a header-only library ships; the test suite repeats
+          those headers in hundreds of units and multiplies the build and the
+          analysis without adding code. Needs the Ninja generator, which lists
+          its targets. Empty builds everything.
+        type: string
+        required: false
+        default: '^header\.'
 
 jobs:
   analyze:
@@ -233,7 +245,28 @@ jobs:
             "${extra[@]}"
 
       - name: Build
-        run: cmake --build build -v
+        shell: bash
+        env:
+          TARGETS: ${{ inputs.build_targets }}
+          GENERATOR: ${{ inputs.generator }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TARGETS" ]; then
+            cmake --build build -v
+            exit 0
+          fi
+          if [ "$GENERATOR" != Ninja ]; then
+            echo "::error::build_targets needs the Ninja generator to list targets; pass build_targets: \"\" to build everything"
+            exit 1
+          fi
+          # CMake gives each target a top-level phony alias under its own name.
+          mapfile -t targets < <(ninja -C build -t targets all | sed -n 's/^\([^:/ ]*\): phony$/\1/p' | grep -E -- "$TARGETS" || true)
+          if [ "${#targets[@]}" -eq 0 ]; then
+            echo "::error::no target matches build_targets '$TARGETS'"
+            exit 1
+          fi
+          echo "Building ${#targets[@]} targets matching $TARGETS"
+          cmake --build build -v --target "${targets[@]}"
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
