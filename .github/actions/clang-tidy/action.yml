@@ -49,6 +49,10 @@ inputs:
     description: Space-separated optional third-party include directories, added with -isystem when present.
     required: false
     default: ""
+  test_analyzer_ipa:
+    description: The static analyzer's inlining mode for the test-source pass, as clang-analyzer-ipa takes it, or empty for its default.
+    required: false
+    default: ""
   report:
     description: File collecting every pass's output.
     required: false
@@ -68,5 +72,6 @@ runs:
         SELF_SUFFICIENCY_REGEX: ${{ inputs.self_sufficiency_regex }}
         SOURCES_REGEX: ${{ inputs.sources_regex }}
         ADAPTED_DIRS: ${{ inputs.adapted_dirs }}
+        TEST_ANALYZER_IPA: ${{ inputs.test_analyzer_ipa }}
         REPORT: ${{ inputs.report }}
       run: bash "$GITHUB_ACTION_PATH/clang-tidy.sh"

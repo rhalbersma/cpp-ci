@@ -69,6 +69,7 @@ WORKFLOWS = {
         "include_exclude": "'include/xstd/config/*'",
         "adapted_dirs": "build/_deps/a-src vcpkg_installed/x64-linux/include build/vcpkg_installed/x64-linux/include",
         "vcpkg_features": "test",
+        "pr_analyzer_ipa": "basic-inlining",
     })}),
     "coverage.yml": stub({"coverage": ("coverage", {"exclude": "'test/.* build/.* examples/.*'", "vcpkg_features": "test"})}),
     "sanitizers.yml": stub({"sanitizers_ladder": ("sanitizers", {"vcpkg_features": "test"})}),
@@ -349,6 +350,10 @@ class CommandLines(Fixture):
         self.assertEqual(step.env["INCLUDE_EXCLUDE"], "include/xstd/config/*")
         self.assertEqual(step.env["BUILD_DIR"], str(build))
         self.assertEqual(step.env["REPORT"], f"{build}/clang-tidy-report.txt")
+
+    def test_clang_tidy_checks_as_a_pull_request_does(self):
+        step = self.leg("clang-tidy-22").steps[1]
+        self.assertEqual(step.env["TEST_ANALYZER_IPA"], "basic-inlining")
 
     def test_coverage_runs_the_gcovr_script_over_the_legs_tree(self):
         build = self.out / "coverage"

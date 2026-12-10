@@ -104,6 +104,21 @@ on:
         type: string
         required: false
         default: ""
+      pr_analyzer_ipa:
+        description: >
+          The static analyzer's inlining mode for the test-source pass on a
+          pull request, as clang-analyzer-ipa takes it: none, basic-inlining,
+          inlining, dynamic or dynamic-bifurcate. Empty keeps the analyzer's
+          own default. A typed test suite has the analyzer explore every test
+          body once per type, which took xstd-bits' test pass to 83 of its
+          clang-tidy job's 91 minutes; basic-inlining cut its slowest unit from
+          828 s to 67 s, where shallow mode and a lower max-nodes saved under a
+          sixth. Any other event, such as the nightly canary's dispatch, runs
+          the full analysis, so a finding the lighter mode misses lands a day
+          later rather than never. The other passes always run in full.
+        type: string
+        required: false
+        default: ""
       cmake_args:
         description: Extra -D arguments for the configure step.
         type: string
@@ -276,6 +291,7 @@ jobs:
           self_sufficiency_regex: ${{ inputs.self_sufficiency_regex }}
           sources_regex: ${{ inputs.sources_regex }}
           adapted_dirs: ${{ inputs.adapted_dirs }}
+          test_analyzer_ipa: ${{ github.event_name == 'pull_request' && inputs.pr_analyzer_ipa || '' }}
 
       - name: Publish clang-tidy summary
         if: always()

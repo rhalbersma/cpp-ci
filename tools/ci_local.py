@@ -427,6 +427,7 @@ def tidy_legs(ctx, stub, given, position):
             "SELF_SUFFICIENCY_REGEX": local_paths(given["self_sufficiency_regex"], ctx, build),
             "SOURCES_REGEX": given["sources_regex"],
             "ADAPTED_DIRS": local_paths(given["adapted_dirs"], ctx, build),
+            "TEST_ANALYZER_IPA": given["pr_analyzer_ipa"],
             "REPORT": str(build / "clang-tidy-report.txt"),
         }
         what = f"{file}/{job_id}: clang-tidy-{version} on a Debug configure, libstdc++ {libstdcxx['label']}"

@@ -657,6 +657,18 @@ no convention to discover them by and the pattern stays a caller's to give.
 `header_exclude` as an alias for `include_exclude`, so an existing stub keeps
 working; neither is needed in a new one.
 
+`pr_analyzer_ipa` lightens the static analyzer on the test pass, and only on a
+pull request. A typed test suite has the `clang-analyzer-*` checks explore every
+test body once per type: on xstd-bits that was 96% of the test pass, and the test
+pass 83 of the job's 91 minutes. `basic-inlining` took its slowest unit from
+828 s to 67 s, where shallow mode and a lower `max-nodes` each saved under a
+sixth. The mode rides on the caller's `.clang-tidy` through
+`InheritParentConfig`, so every check still runs; what it gives up is following
+calls into member functions. Every other event runs the full analysis, so a
+caller whose nightly canary dispatches `clang-tidy.yml` gets a finding the
+lighter mode missed a day later rather than never. Empty, the default, keeps the
+full analysis everywhere. `ci-local.sh` checks as a pull request does.
+
 ### Consumability
 
 One job on one rung, building each consumption model the caller ships under
