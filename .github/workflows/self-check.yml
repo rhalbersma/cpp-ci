@@ -158,6 +158,29 @@ jobs:
       - name: Run the layering check's unit tests
         run: python3 -I .github/actions/layering/test_layering.py -v
 
+  # The canary report's reading of runs, jobs and logs and its keeping of the
+  # issue, on a recorded API; then the action itself, read-only, over this
+  # repository's own runs of this workflow, as a caller's canary runs it.
+  canary-report:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run the canary report's unit tests
+        run: python3 -I .github/actions/canary-report/test_canary_report.py -v
+
+      - name: Report on this workflow's own runs, touching no issue
+        uses: ./.github/actions/canary-report
+        with:
+          workflows: self-check.yml
+          branch: main
+          dry_run: "true"
+
   # tools/ci_local.py, the local runner, on fixture stubs: the legs it derives
   # from a caller's workflows, their names and order, the inputs and tiers it
   # resolves, and the command lines it builds. No compiler runs. PyYAML comes
