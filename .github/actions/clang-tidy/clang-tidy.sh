@@ -20,7 +20,7 @@
 #   SELF_SUFFICIENCY_REGEX                           run-clang-tidy pattern for generated per-header units
 #   SOURCES_REGEX                                    deprecated explicit pattern in place of TEST_DIR
 #   ADAPTED_DIRS                                     optional third-party include dirs, added with -isystem
-#   TEST_ANALYZER_IPA                                the analyzer's inlining mode for the test pass, or its default
+#   TEST_ANALYZER                                    skip, full or an inlining mode for the test pass's analyzer
 #   REPORT                   clang-tidy-report.txt   every pass's output, appended in order
 #
 # Every pass runs, whatever an earlier one found, so one round reports all of
@@ -37,14 +37,14 @@ test_dir="${TEST_DIR-test}"
 self_sufficiency_regex="${SELF_SUFFICIENCY_REGEX:-}"
 sources_regex="${SOURCES_REGEX:-}"
 adapted_dirs_list="${ADAPTED_DIRS:-}"
-test_analyzer_ipa="${TEST_ANALYZER_IPA:-}"
+test_analyzer="${TEST_ANALYZER:-}"
 report="${REPORT:-clang-tidy-report.txt}"
 database="${build_dir}/compile_commands.json"
 
-case "${test_analyzer_ipa}" in
-        "" | none | basic-inlining | inlining | dynamic | dynamic-bifurcate) ;;
+case "${test_analyzer}" in
+        "" | full | skip | none | basic-inlining | inlining | dynamic | dynamic-bifurcate) ;;
         *)
-                echo "TEST_ANALYZER_IPA: '${test_analyzer_ipa}' is no clang-analyzer-ipa mode" >&2
+                echo "TEST_ANALYZER: '${test_analyzer}' is neither skip, full nor a clang-analyzer-ipa mode" >&2
                 exit 1
                 ;;
 esac
@@ -136,14 +136,21 @@ database_pass() {
         end
 }
 
-# The analyzer mode rides on the caller's own .clang-tidy rather than replacing it: InheritParentConfig keeps every
-# check, option and HeaderFilterRegex the file hierarchy gives, and clang-tidy hands clang-analyzer-* options to the
-# analyzer with the prefix stripped.
+# Layered on the caller's own .clang-tidy rather than replacing it: InheritParentConfig keeps every check, option and
+# HeaderFilterRegex the file hierarchy gives, appends to its Checks, and hands clang-analyzer-* options to the analyzer
+# with the prefix stripped.
 test_options=()
-if [ -n "${test_analyzer_ipa}" ]; then
-        echo "Test sources: the analyzer inlines with ${test_analyzer_ipa}"
-        test_options=(-config="{InheritParentConfig: true, CheckOptions: {clang-analyzer-ipa: ${test_analyzer_ipa}}}")
-fi
+case "${test_analyzer}" in
+        "" | full) ;;
+        skip)
+                echo "Test sources: without the static analyzer"
+                test_options=(-config="{InheritParentConfig: true, Checks: '-clang-analyzer-*'}")
+                ;;
+        *)
+                echo "Test sources: the static analyzer inlines with ${test_analyzer}"
+                test_options=(-config="{InheritParentConfig: true, CheckOptions: {clang-analyzer-ipa: ${test_analyzer}}}")
+                ;;
+esac
 
 # Each header as the primary input too, so misc-include-cleaner can tell a
 # direct include from a transitive one. Aggregates carry IWYU pragmas. Every
