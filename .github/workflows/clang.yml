@@ -106,7 +106,7 @@ jobs:
       legs: ${{ steps.ladder.outputs.matrix }}
     steps:
       - id: ladder
-        uses: rhalbersma/cpp-ci/.github/actions/toolchain@d76118c46da6f1f4b631f4810b3e0c3f1bb406db
+        uses: rhalbersma/cpp-ci/.github/actions/toolchain@f60e3de06ae444f7d8d739978495df424aec82d5
         with:
           mode: matrix
           toolchain: clang
@@ -135,26 +135,26 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@d76118c46da6f1f4b631f4810b3e0c3f1bb406db
+      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@f60e3de06ae444f7d8d739978495df424aec82d5
 
       # Each Clang paired with a matching libstdc++. Not a compiler here: only
       # the standard library is wanted, so the binaries are left unlinked.
       - name: Install the paired libstdc++
-        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@d76118c46da6f1f4b631f4810b3e0c3f1bb406db
+        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@f60e3de06ae444f7d8d739978495df424aec82d5
         with:
           version: ${{ matrix.gcc_version }}
           trunk: ${{ matrix.gcc_trunk }}
           symlink_binaries: "false"
 
       - name: Install Clang
-        uses: rhalbersma/cpp-ci/.github/actions/install-clang@d76118c46da6f1f4b631f4810b3e0c3f1bb406db
+        uses: rhalbersma/cpp-ci/.github/actions/install-clang@f60e3de06ae444f7d8d739978495df424aec82d5
         with:
           version: ${{ matrix.version }}
           llvm_suffix: ${{ matrix.llvm_suffix }}
 
       - name: Locate the overlay triplets
         id: overlay
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-overlay@d76118c46da6f1f4b631f4810b3e0c3f1bb406db
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-overlay@f60e3de06ae444f7d8d739978495df424aec82d5
 
       - name: Name the toolchain and its cache
         env:
@@ -184,10 +184,10 @@ jobs:
 
       # vcpkg at this repository's pin rather than the image's, so every leg resolves the same ports.
       - name: Check out vcpkg at the pinned commit
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@d76118c46da6f1f4b631f4810b3e0c3f1bb406db
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@f60e3de06ae444f7d8d739978495df424aec82d5
 
       - name: Install the test dependencies
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@d76118c46da6f1f4b631f4810b3e0c3f1bb406db
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@f60e3de06ae444f7d8d739978495df424aec82d5
         with:
           triplet: ${{ inputs.vcpkg_triplet }}
           features: ${{ inputs.vcpkg_features }}

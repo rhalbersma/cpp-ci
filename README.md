@@ -657,6 +657,21 @@ no convention to discover them by and the pattern stays a caller's to give.
 `header_exclude` as an alias for `include_exclude`, so an existing stub keeps
 working; neither is needed in a new one.
 
+`pr_test_analyzer` sets the static analyzer on the test pass, and only on a
+pull request: `skip`, `full`, or an inlining mode as `clang-analyzer-ipa` takes it. A
+typed test suite has the `clang-analyzer-*` checks explore every test body once
+per type: on xstd-bits that was 96% of the test pass, and the test pass 83 of
+the job's 91 minutes. The inlining modes barely help, because the cost is the
+number of functions rather than how deep each goes: `basic-inlining` and `none`
+each saved under half, and shallow mode and a lower `max-nodes` under a sixth.
+`skip` is the setting that pays; it is not spelled `off`, which a YAML 1.1 reader takes for `false`. It rides on the caller's `.clang-tidy` through
+`InheritParentConfig`, so every other check still runs on the tests, and the
+analyzer still runs on the per-header units and the headers. Every other event
+runs the full analysis, so a caller whose nightly canary dispatches
+`clang-tidy.yml` gets a finding the pull request skipped a day later rather than
+never. Empty, the default, means `full` everywhere. `ci-local.sh`
+checks as a pull request does.
+
 ### Consumability
 
 One job on one rung, building each consumption model the caller ships under
