@@ -1001,6 +1001,7 @@ caller rather than this repository.
 | `sanitizer-legs` | The sanitizer ladder's legs, crossed with the compiler rungs each runs on, the one table CI and a local run share |
 | `layering` | The header layering check over a caller's folders, read from the `#include` lines, the one script CI and a local run share |
 | `config-drift` | A report of where a group of repositories disagree on the files they share, and which commit of this repository each pins |
+| `canary-report` | How the nightly workflows a canary dispatches last ended, and one issue kept open while any of them fails |
 | `compile-budget` | What each header costs to include on its own under Clang, and a gate on its growth against a base tree |
 
 Anything a workflow needs to read from here therefore has to arrive as an
@@ -1036,6 +1037,40 @@ jobs:
         with:
           repositories: rhalbersma/xstd-misc rhalbersma/xstd-ints rhalbersma/xstd-bits
           files: .clang-format .clang-tidy CMakePresets.json .gitignore .github/codecov.yml .github/dependabot.yml
+```
+
+`canary-report` is the other scheduled one, a job in the caller's canary beside
+the job that dispatches the nightly workflows. A dispatch returns as soon as
+the run is queued, so without it nothing reads how the runs end, and a leg
+that fails every night is only a red badge. The report reads the latest
+completed run of each workflow on the canary's branch, the previous night's
+by the time the canary fires again. It sorts each red job into one of two
+kinds. A failure is reported with its first failing step and the first error
+line of its log, so a package install that broke reads differently from a
+compiler error. A job that no runner picked up, cancelled with no runner and
+no step, is capacity: the hosted pool, most often macOS, had no machine, and
+the code was not built. A failing workflow that has never succeeded on the
+branch is flagged as never green, since its badge has never carried a signal.
+One issue carrying the `canary` label is kept. The first failure opens it,
+each later night rewrites its body and comments when the set of failing
+workflows changes, and a night with every workflow green closes it. A night
+whose only red is capacity changes nothing. The report never fails the
+canary: the issue is where a red leg is seen. `DRY_RUN=true` runs the script
+locally, printing the report and touching no issue.
+
+```yaml
+env:
+  NIGHTLY: gcc.yml clang.yml s390x.yml sanitizers.yml
+jobs:
+  report:
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      issues: write
+    steps:
+      - uses: rhalbersma/cpp-ci/.github/actions/canary-report@<sha> # <tag>
+        with:
+          workflows: ${{ env.NIGHTLY }}
 ```
 
 `compile-budget` compiles each header matching a glob on its own, as a

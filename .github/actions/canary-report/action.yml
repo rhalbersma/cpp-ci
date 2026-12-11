@@ -1,0 +1,50 @@
+#          Copyright Rein Halbersma 2026.
+# Distributed under the Boost Software License, Version 1.0.
+#    (See accompanying file LICENSE_1_0.txt or copy at
+#          http://www.boost.org/LICENSE_1_0.txt)
+
+name: Canary report
+description: >
+  Report how the nightly workflows a canary dispatches last ended on its
+  branch, and keep one labelled issue open while any of them fails. A red leg
+  is a failure, with its first failing step and first error line, or a job no
+  runner picked up, which is capacity and opens nothing; a failing workflow
+  that has never been green on the branch is flagged. The issue is opened on
+  the first failure, rewritten each night, commented when the failing set
+  changes, and closed on a night with every workflow green. The report lives
+  in canary_report.py beside this action, which a developer can run as well
+  with DRY_RUN=true. Reads and writes over the REST API, so nothing is checked
+  out; the job needs actions read and issues write.
+
+inputs:
+  workflows:
+    description: Whitespace-separated workflow files, as the canary dispatches them.
+    required: true
+  branch:
+    description: The branch whose runs are read. Defaults to the one the canary runs on.
+    required: false
+    default: ""
+  label:
+    description: The label marking the one issue the report keeps; created if absent.
+    required: false
+    default: canary
+  dry_run:
+    description: '"true" writes the report to the step summary and touches no issue.'
+    required: false
+    default: "false"
+  token:
+    description: Token for the REST API, able to read the runs and their logs and to write issues.
+    required: false
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        WORKFLOWS: ${{ inputs.workflows }}
+        BRANCH: ${{ inputs.branch || github.ref_name }}
+        LABEL: ${{ inputs.label }}
+        DRY_RUN: ${{ inputs.dry_run }}
+        GITHUB_TOKEN: ${{ inputs.token }}
+      run: python3 -I "$GITHUB_ACTION_PATH/canary_report.py"
