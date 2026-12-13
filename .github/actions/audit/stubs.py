@@ -33,6 +33,7 @@ The manifest's keys:
                  [ladders.L.comments] the caller's own reason for a standard leg, by leg;
                  [ladders.L.extra.J] a leg of the caller's own, with comment and with
   [jobs.W]       with: verbatim YAML inputs for workflow W's one job, as clang-format or coverage
+  [claims]       jobs: verbatim YAML jobs of the caller's own, run weekly beside the README matrix and reported with it
   [audit]        steps: verbatim YAML steps run before the shared ones; layering: the layering config
   [own.W]        a workflow of the caller's own; canary = true has the canary dispatch it
 """
@@ -378,16 +379,21 @@ class Renderer:
 
     def claims(self) -> str:
         out = self.header("Claims") + "\npermissions:\n  contents: read\n\nconcurrency:\n  group: ${{ github.workflow }}-${{ github.ref }}\n  cancel-in-progress: true\n\n"
-        out += "# Weekly: what this repository claims can go false with nothing here changing, when cpp-ci's toolchain table moves. A\n# failure opens an issue, or comments on the open one.\n"
+        out += comment("Weekly: what this repository claims can go false with nothing here changing, when cpp-ci's toolchain table moves" + (", or what the jobs of its own below watch" if self.m.get("claims", {}).get("jobs", "").strip() else "") + ". A failure opens an issue, or comments on the open one.", 0)
         out += f"on:\n  schedule:\n    - cron: '{self.cron('claims')}'\n  workflow_dispatch:\n\njobs:\n"
+        extra = self.m.get("claims", {}).get("jobs", "")
+        jobs = re.findall(r"^([A-Za-z_][\w-]*):$", extra, re.M) + ["matrix"]
+        if extra.strip():
+            out += indent(extra, 2) + "\n"
         out += comment("The README's CI matrix against the toolchain table cpp-ci's ladders resolve, at the commit every workflow here calls and at cpp-ci's main: the first is what CI runs, the second what a repin would run.", 2)
         out += f"  matrix:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: {self.action('actions/checkout')}\n        with:\n          persist-credentials: false\n\n"
         out += f"      - uses: {self.cpp_ci_uses('actions', 'readme-matrix')}\n\n"
-        out += "  report:\n    needs: [ matrix ]\n    if: failure() && github.event_name == 'schedule'\n    runs-on: ubuntu-24.04\n    permissions:\n      issues: write\n    steps:\n"
+        out += f"  report:\n    needs: [ {', '.join(jobs)} ]\n    if: failure() && github.event_name == 'schedule'\n    runs-on: ubuntu-24.04\n    permissions:\n      issues: write\n    steps:\n"
         out += "      - name: Open an issue, or comment on the open one\n        env:\n          GH_TOKEN: ${{ github.token }}\n          REPO: ${{ github.repository }}\n"
-        out += "          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\n          MATRIX: ${{ needs.matrix.result }}\n"
+        out += "          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\n"
+        out += "          RESULTS: " + " ".join(f"{job}=${{{{ needs.{job}.result }}}}" for job in jobs) + "\n"
         out += "        run: |\n          set -euo pipefail\n          title=\"The weekly claims check failed\"\n"
-        out += "          body=\"$(printf '[This run](%s) failed:\\n\\n- matrix: %s\\n' \"${RUN}\" \"${MATRIX}\")\"\n"
+        out += "          body=\"$(printf '[This run](%s) failed:\\n\\n' \"${RUN}\"; for result in ${RESULTS}; do printf -- '- %s: %s\\n' \"${result%%=*}\" \"${result#*=}\"; done)\"\n"
         out += "          open=\"$(gh issue list --repo \"${REPO}\" --state open --search \"in:title \\\"${title}\\\"\" --json number --jq '.[0].number // empty')\"\n"
         out += "          if [ -n \"${open}\" ]; then\n            gh issue comment \"${open}\" --repo \"${REPO}\" --body \"${body}\"\n"
         out += "          else\n            gh issue create --repo \"${REPO}\" --title \"${title}\" --body \"${body}\"\n          fi\n"
