@@ -6,8 +6,8 @@
 
 """Run a caller's Linux CI legs locally, derived from the caller's own workflow stubs.
 
-    ci_local.py [--caller DIR] [--out DIR] [--deps {vcpkg,system}] [--list] [--dry-run] [--keep-going] [--stable]
-                [LEG_OR_GLOB ...]
+    ci_local.py [--caller DIR] [--out DIR] [--deps {vcpkg,system}] [--list] [--dry-run] [--keep-going] [--quick]
+                [--stable] [LEG_OR_GLOB ...]
 
 The stubs are the single source. Every job in the caller's .github/workflows/*.yml whose uses: names
 rhalbersma/cpp-ci/.github/workflows/<name>.yml@<sha> is a leg source: its with: inputs override that shared
@@ -24,6 +24,7 @@ Each shared workflow maps to the legs its Linux runner runs, with the same cmake
     consumption.yml                        the library installed, then each consumption model built and run
     clang-format.yml                       clang-format --dry-run --Werror over the stub's paths
     actionlint.yml                         actionlint over the stub's workflow glob
+    pages.yml                              site: MkDocs, hash-pinned into a virtual environment, built --strict
     anything else                          listed as skipped, with the reason
 
 A leg is named for the stub's job and the rung's label: the job id loses a _ladder suffix and takes hyphens for
@@ -32,8 +33,14 @@ sanitizer leg takes the sanitizer's own id, as asan-15 or ubsan-clang-22. The on
 format, coverage and consumption, suffixed with the job where a caller has two stubs of one and the job is named
 otherwise. A name two stubs would still share is prefixed with the stub's file name.
 
-Legs run cheapest first: actionlint and format, the suite legs at the stable tier, the suite legs at the other tiers,
-clang-tidy, coverage, the sanitizers, then consumption. The run stops at the first leg that fails unless --keep-going,
+Where the caller keeps .github/cpp-ci.toml, it adds legs too: audit, where the Audit workflow is rendered, running the
+audit action's audit.sh with the manifest's [audit] run and layering; and each [local.L], the caller's own shell
+command run in its checkout with OUT naming the leg's directory, after format or, with after = "stable", after the
+stable rung's suites. --quick keeps what a commit should pass: actionlint, format, audit, and the stable rung of the
+gcc_ladder, clang_ladder and clang-tidy stubs.
+
+Legs run cheapest first: actionlint and format, the checks, the suite legs at the stable tier, the caller's own legs
+after them, the suite legs at the other tiers, clang-tidy, coverage, the sanitizers, then consumption. The run stops at the first leg that fails unless --keep-going,
 and ends with one line per leg. Each leg builds in <out>/<leg> and logs to <out>/<leg>.log, and a second run reuses
 the build tree, as an incremental build; delete it for a clean one.
 
@@ -75,6 +82,7 @@ import shlex
 import subprocess
 import sys
 import time
+import tomllib
 from pathlib import Path
 
 try:
@@ -96,7 +104,9 @@ DEFAULT_PREFIX = "/usr/local"
 
 # Run order: the cheapest checks first, so a slip fails in seconds rather than after an hour of compiling. A leg's
 # order is (group, tier, place within the group, stub file, stub position).
-ACTIONLINT, FORMAT, SUITE_STABLE, SUITE_OTHER, TIDY, COVERAGE, SANITIZERS, CONSUMPTION, SKIPPED = range(9)
+ACTIONLINT, FORMAT, CHECKS, SUITE_STABLE, OWN_STABLE, SUITE_OTHER, TIDY, COVERAGE, SANITIZERS, CONSUMPTION, SKIPPED = range(11)
+MANIFEST = ".github/cpp-ci.toml"
+OWN_AFTER = {"format": CHECKS, "stable": OWN_STABLE}
 
 SKIP_REASONS = {
     "apple-clang": "runs on macOS, which no local Linux runner reproduces",
@@ -634,6 +644,55 @@ def skipped_leg(stub, position):
     return Leg(base_name(job_id), (SKIPPED, 0, 0, file, position), None, f"{file}/{job_id}", skip=reason, stub=stub)
 
 
+def manifest(caller):
+    """The caller's .github/cpp-ci.toml, or nothing where it keeps none."""
+    path = caller / MANIFEST
+    if not path.is_file():
+        return {}
+    with path.open("rb") as file:
+        return tomllib.load(file)
+
+
+def manifest_legs(ctx, spec, position):
+    """What the manifest adds: the audit where its workflow is rendered, and the caller's own legs."""
+    legs = []
+    workflows = ctx.caller / ".github/workflows"
+    if (workflows / "audit.yml").is_file():
+        audit = spec.get("audit", {})
+        env = {"RUN": audit.get("run", ""), "LAYERING": audit.get("layering", "tools/layering.toml")}
+        what = "audit.yml: the stubs, the include comments, the qualified ranges:: and the layering"
+        legs.append(Leg("audit", (CHECKS, 0, 0, "audit.yml", position), None, what + (f", after {env['RUN']}" if env["RUN"] else ""),
+                        [Step(["bash", str(ctx.cpp_ci / ".github/actions/audit/audit.sh")], env, ctx.caller)]))
+    for place, (name, own) in enumerate(sorted(spec.get("local", {}).items())):
+        after = own.get("after", "format")
+        if after not in OWN_AFTER or not own.get("run"):
+            raise SystemExit(f"{MANIFEST}: [local.{name}] needs run, and after as {' or '.join(OWN_AFTER)}")
+        what = f"{MANIFEST}: {own.get('what', own['run'])}"
+        legs.append(Leg(name, (OWN_AFTER[after], 2, place, MANIFEST, position), None, what,
+                        [Step(["bash", "-c", f"set -euo pipefail; {own['run']}"], {"OUT": str(ctx.leg_dir(name))},
+                              ctx.caller)]))
+    return legs
+
+
+def site_leg(ctx, stub, given, position):
+    """pages.yml: MkDocs from the hash-pinned requirements into a virtual environment of the leg's own, then --strict."""
+    venv, html = ctx.leg_dir("site") / "venv", ctx.leg_dir("site") / "html"
+    script = ('set -euo pipefail; [ -x "$VENV/bin/mkdocs" ] || { python3 -m venv "$VENV" && '
+              '"$VENV/bin/pip" install --quiet --require-hashes -r "$REQUIREMENTS"; }; '
+              'PYTHONDONTWRITEBYTECODE=1 "$VENV/bin/mkdocs" build --strict --site-dir "$HTML"')
+    return Leg("site", (CHECKS, 1, 0, stub[0], position), None,
+               f"{stub[0]}/{stub[1]}: mkdocs build --strict, from {given['requirements']}",
+               [Step(["bash", "-c", script], {"VENV": str(venv), "HTML": str(html), "REQUIREMENTS": given["requirements"]},
+                     ctx.caller)], stub=stub)
+
+
+def quick(legs):
+    """--quick, before a commit: actionlint, format, the checks, and the stable rung of the main ladders and clang-tidy."""
+    main = {("gcc", "gcc_ladder"), ("clang", "clang_ladder")}
+    return [leg for leg in legs if leg.order[0] in (ACTIONLINT, FORMAT) or leg.name == "audit"
+            or leg.stub and leg.tier == "stable" and ((leg.stub[2], leg.stub[1]) in main or leg.stub[2] == "clang-tidy")]
+
+
 def unique(legs):
     """Names two stubs would share, prefixed with the stub's file name; any still shared is an error."""
     for attempt in range(2):
@@ -674,8 +733,11 @@ def discover(ctx):
             legs += tidy_legs(ctx, stub, given, position)
         elif workflow == "sanitizers":
             legs += sanitizer_legs(ctx, stub, given, position)
+        elif workflow == "pages":
+            legs.append(site_leg(ctx, stub, given, position))
         else:
             legs.append(skipped_leg(stub, position))
+    legs += manifest_legs(ctx, manifest(ctx.caller), len(found))
     if ctx.system():
         for step in (step for leg in legs for step in leg.steps):
             step.env = {key: value for key, value in step.env.items() if not key.startswith("VCPKG_")}
@@ -796,6 +858,8 @@ def main(argv=None):
     parser.add_argument("--list", action="store_true", help="list the legs in run order, and the skipped ones, and exit")
     parser.add_argument("--dry-run", action="store_true", help="print each selected leg's commands instead of running them")
     parser.add_argument("-k", "--keep-going", action="store_true", help="run every selected leg, whatever fails")
+    parser.add_argument("--quick", action="store_true", help="before a commit: actionlint, format, the audit and the "
+                        "caller's own checks, and the stable rung of the gcc and clang ladders and clang-tidy")
     parser.add_argument("--stable", action="store_true", help="keep only the stable tier's legs and the tier-free ones")
     parser.add_argument("legs", nargs="*", metavar="LEG_OR_GLOB", help="legs to run, by name or glob (default: all)")
     args = parser.parse_args(argv)
@@ -808,7 +872,7 @@ def main(argv=None):
     if args.list:
         print(listing(ctx, select(legs, args.legs, args.stable, runnable_only=False)))
         return 0
-    chosen = select(legs, args.legs, args.stable)
+    chosen = select(quick(legs) if args.quick else legs, args.legs, args.stable)
     if args.dry_run:
         print(f"# {deps_line(ctx)}")
         for leg in chosen:

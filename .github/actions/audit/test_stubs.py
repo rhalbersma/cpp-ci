@@ -180,6 +180,22 @@ class Check(unittest.TestCase):
             self.assertEqual(status, 1)
             self.assertIn("lint.yml is neither rendered nor declared", err)
 
+    def test_the_local_scripts_render_executable_and_pinned(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            (root / ".github/workflows").mkdir(parents=True)
+            (root / stubs.MANIFEST).write_text(MANIFEST + '\n[setup]\nrequirements = ["tools/cmake-requirements.txt"]\nboost = "hash2,test"\n', encoding="utf-8")
+            self.assertEqual(self.run_main(root, "--write")[0], 0)
+            self.assertIn(f"readonly commit={PIN}\n", (root / "tools/cpp-ci.sh").read_text(encoding="utf-8"))
+            setup = (root / "tools/setup-toolchain.sh").read_text(encoding="utf-8")
+            self.assertIn('"") boost=(--boost hash2,test) ;;', setup)
+            self.assertIn('--requirements "${root}/tools/cmake-requirements.txt"', setup)
+            self.assertIn("tools/ci_local.py", (root / "tools/ci-local.sh").read_text(encoding="utf-8"))
+            (root / "tools/ci-local.sh").chmod(0o644)
+            status, err = self.run_main(root)
+            self.assertEqual(status, 1)
+            self.assertIn("tools/ci-local.sh is not executable", err)
+
     def test_a_missing_manifest_fails(self):
         with tempfile.TemporaryDirectory() as directory:
             self.assertEqual(self.run_main(pathlib.Path(directory))[0], 1)

@@ -34,7 +34,15 @@ The manifest's keys:
                  [ladders.L.extra.J] a leg of the caller's own, with comment and with
   [jobs.W]       with: verbatim YAML inputs for workflow W's one job, as clang-format or coverage
   [claims]       jobs: verbatim YAML jobs of the caller's own, run weekly beside the README matrix and reported with it
-  [audit]        steps: verbatim YAML steps run before the shared ones; layering: the layering config
+  [audit]        run: a shell command of the caller's own, checked before the shared ones; layering: its config
+  [local.L]      a local leg L of the caller's own for tools/ci-local.sh: run, the shell command; what, what it checks;
+                 after, "format" to run among the checks or "stable" after the stable rung's suites
+  [setup]        requirements: the caller's pip requirement files, hash-pinned, for tools/setup-toolchain.sh; boost:
+                 the Boost libraries it builds, as hash2,test
+
+Beside the stubs, the three scripts every caller runs locally render from the manifest too: tools/cpp-ci.sh, which
+checks out cpp-ci at the pin, tools/setup-toolchain.sh, which installs CI's toolchain through it, and
+tools/ci-local.sh, which runs CI's Linux legs through cpp-ci's tools/ci_local.py.
   [own.W]        a workflow of the caller's own; canary = true has the canary dispatch it
 """
 
@@ -405,11 +413,10 @@ class Renderer:
         out += "on:\n  pull_request:\n    branches: [ main ]\n  workflow_dispatch:\n\njobs:\n"
         out += comment("The stubs render from the manifest, every name an include comment lists is used, every ranges:: names its namespace, and the headers are layered.", 2)
         out += f"  audit:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: {self.action('actions/checkout')}\n        with:\n          persist-credentials: false\n\n"
-        if spec.get("steps", "").strip():
-            out += indent(spec["steps"], 6) + "\n"
         out += f"      - uses: {self.cpp_ci_uses('actions', 'audit')}\n"
-        if "layering" in spec:
-            out += f"        with:\n          layering: {spec['layering']}\n"
+        given = {key: spec[key] for key in ("run", "layering") if key in spec}
+        if given:
+            out += "        with:\n" + "".join(f"          {key}: {value}\n" for key, value in given.items())
         return out
 
     def std_test_suite_trunk(self) -> str:
@@ -419,6 +426,60 @@ class Renderer:
         out += f"  libstdcxx:\n    uses: {self.cpp_ci_uses('workflows', 'gcc.yml')}\n"
         out += self.with_block("gcc.yml", "tiers: development\nbuild_types: Debug\ncmake_args: -D{prefix}_BUILD_STD_TEST_SUITES=ON -D{prefix}_STD_TEST_SUITE_RUNG=development\n")
         return out
+
+    # ---------------------------------------------------------------- the scripts run locally
+
+    def script_header(self, what: str, root: bool = True) -> str:
+        return ("#!/usr/bin/env bash\n"
+                f"#          Copyright Rein Halbersma {self.m['copyright']}.\n"
+                "# Distributed under the Boost Software License, Version 1.0.\n"
+                "#    (See accompanying file LICENSE_1_0.txt or copy at\n"
+                "#          http://www.boost.org/LICENSE_1_0.txt)\n"
+                "\n"
+                f"# Rendered by cpp-ci from {MANIFEST}: edit that, and run cpp-ci's stubs.py --write, rather than this file.\n"
+                "#\n" + comment(what, 0) + "\nset -euo pipefail\n\n"
+                + ('root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"\n' if root else ""))
+
+    def cpp_ci_sh(self) -> str:
+        out = self.script_header("Prints the path of a cpp-ci checkout at the commit the manifest pins, fetching it once into ${XDG_CACHE_HOME:-~/.cache}/cpp-ci/<commit>. setup-toolchain.sh and ci-local.sh run cpp-ci's own tools from it. CPP_CI_DIR names a checkout of your own instead, such as a cpp-ci branch under test.", root=False)
+        out += f"readonly commit={self.m['pin']}\n"
+        out += ('if [ -n "${CPP_CI_DIR:-}" ]; then\n        cd "${CPP_CI_DIR}" && pwd\n        exit 0\nfi\n'
+                'checkout="${XDG_CACHE_HOME:-${HOME:-/root}/.cache}/cpp-ci/${commit}"\n'
+                'if [ "$(git -C "${checkout}" rev-parse HEAD 2>/dev/null)" != "${commit}" ]; then\n'
+                '        rm -rf "${checkout:?}"\n'
+                '        mkdir -p "${checkout}"\n'
+                '        git -C "${checkout}" init -q\n'
+                '        git -C "${checkout}" fetch -q --depth 1 https://github.com/rhalbersma/cpp-ci "${commit}"\n'
+                '        git -C "${checkout}" checkout -q FETCH_HEAD\n'
+                'fi\n'
+
+                'echo "${checkout}"\n')
+        return out
+
+    def setup_toolchain_sh(self) -> str:
+        spec = self.m.get("setup", {})
+        boost = spec.get("boost", "")
+        out = self.script_header("Brings a fresh Ubuntu machine, such as a Claude Code cloud container, as close to the GitHub Actions runners as it gets, through cpp-ci's tools/setup-toolchain.sh at the pinned commit: every rung of the toolchain table with clang-tidy, libc++, GCC's 32-bit multilib, gcovr, actionlint and vcpkg, then this repository's hash-pinned requirements" + (f" and Boost's {boost.replace(',', ', ')} from the release tarball into /usr/local, which tools/ci-local.sh builds against" if boost else "") + ". --stable installs the stable rung alone" + (", without Boost" if boost else "") + ", for a CI job that builds there. It is idempotent.")
+        out += ('case "${1:-}" in\n'
+                f'        "") boost=({"--boost " + boost if boost else ""}) ;;\n'
+                '        --stable) boost=() ;;\n'
+                '        *) echo "usage: $0 [--stable]" >&2; exit 2 ;;\n'
+                'esac\n'
+                'cpp_ci="$("${root}/tools/cpp-ci.sh")"\n'
+                'exec "${cpp_ci}/tools/setup-toolchain.sh" "$@" \\\n')
+        out += "".join(f'        --requirements "${{root}}/{path}" \\\n' for path in spec.get("requirements", []))
+        out += '        "${boost[@]}"\n'
+        return out
+
+    def ci_local_sh(self) -> str:
+        out = self.script_header("Runs CI's Linux legs on what setup-toolchain.sh installs, through cpp-ci's tools/ci_local.py at the pinned commit, which reads them from the stubs and the manifest: --quick before a commit, every leg before a push, --list for the legs in run order, --help for the rest. CI_LOCAL_DEPS=vcpkg builds the dependencies through vcpkg, as CI does; the default, system, takes the Boost setup-toolchain.sh installs.")
+        out += ('cpp_ci="$("${root}/tools/cpp-ci.sh")"\n'
+                'exec python3 -I "${cpp_ci}/tools/ci_local.py" --caller "${root}" --deps "${CI_LOCAL_DEPS:-system}" "$@"\n')
+        return out
+
+    def scripts(self) -> dict[str, str]:
+        return {"tools/cpp-ci.sh": self.cpp_ci_sh(), "tools/setup-toolchain.sh": self.setup_toolchain_sh(),
+                "tools/ci-local.sh": self.ci_local_sh()}
 
     # ---------------------------------------------------------------- everything
 
@@ -460,25 +521,32 @@ def main(argv: list[str] | None = None) -> int:
     except ManifestError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
-    workflows = args.root / ".github/workflows"
+    files = {f".github/workflows/{name}": text for name, text in rendered.items()} | renderer.scripts()
     if args.write:
-        for name, text in rendered.items():
-            (workflows / name).write_text(text, encoding="utf-8")
-        print(f"{len(rendered)} stubs written")
+        for name, text in files.items():
+            path = args.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+            if name.endswith(".sh"):
+                path.chmod(0o755)
+        print(f"{len(files)} files written")
         return 0
     errors = 0
-    for name, text in rendered.items():
-        path = workflows / name
+    for name, text in files.items():
+        path = args.root / name
         current = path.read_text(encoding="utf-8") if path.is_file() else ""
         if current != text:
             errors += 1
-            print(f"error: .github/workflows/{name} differs from what {MANIFEST} renders", file=sys.stderr)
-            sys.stdout.writelines(difflib.unified_diff(current.splitlines(True), text.splitlines(True), f"a/.github/workflows/{name}", f"b/.github/workflows/{name}"))
-    for path in sorted(workflows.glob("*.y*ml")):
+            print(f"error: {name} differs from what {MANIFEST} renders", file=sys.stderr)
+            sys.stdout.writelines(difflib.unified_diff(current.splitlines(True), text.splitlines(True), f"a/{name}", f"b/{name}"))
+        elif name.endswith(".sh") and not path.stat().st_mode & 0o111:
+            errors += 1
+            print(f"error: {name} is not executable", file=sys.stderr)
+    for path in sorted((args.root / ".github/workflows").glob("*.y*ml")):
         if path.name not in rendered and path.stem not in renderer.own:
             errors += 1
             print(f"error: .github/workflows/{path.name} is neither rendered nor declared under [own] in {MANIFEST}", file=sys.stderr)
-    print(f"{len(rendered)} stubs rendered, {errors} errors")
+    print(f"{len(files)} files rendered, {errors} errors")
     return 1 if errors else 0
 
 
