@@ -38,7 +38,7 @@ The manifest's keys:
   [local.L]      a local leg L of the caller's own for tools/ci-local.sh: run, the shell command; what, what it checks;
                  after, "format" to run among the checks or "stable" after the stable rung's suites
   [setup]        requirements: the caller's pip requirement files, hash-pinned, for tools/setup-toolchain.sh; boost:
-                 the Boost libraries it builds, as hash2,test
+                 the Boost libraries it builds, as hash2,test; apt: Ubuntu packages of the caller's own
 
 Beside the stubs, the three scripts every caller runs locally render from the manifest too: tools/cpp-ci.sh, which
 checks out cpp-ci at the pin, tools/setup-toolchain.sh, which installs CI's toolchain through it, and
@@ -468,6 +468,8 @@ class Renderer:
                 'cpp_ci="$("${root}/tools/cpp-ci.sh")"\n'
                 'exec "${cpp_ci}/tools/setup-toolchain.sh" "$@" \\\n')
         out += "".join(f'        --requirements "${{root}}/{path}" \\\n' for path in spec.get("requirements", []))
+        if spec.get("apt"):
+            out += f'        --apt {",".join(spec["apt"])} \\\n'
         out += '        "${boost[@]}"\n'
         return out
 

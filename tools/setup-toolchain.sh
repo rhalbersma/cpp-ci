@@ -8,7 +8,7 @@
 # this repository pins, so a local run builds with what CI builds with. A caller runs it from a checkout of this
 # repository at the commit its own workflows pin, which is what keeps the two from disagreeing.
 #
-#   setup-toolchain.sh [--stable] [--requirements FILE]... [--boost LIB[,LIB...]]...
+#   setup-toolchain.sh [--stable] [--requirements FILE]... [--boost LIB[,LIB...]]... [--apt PKG[,PKG...]]...
 #
 # Installed, each read from where the workflows read it:
 #
@@ -31,7 +31,8 @@
 # stable GCC's multilib is installed, the same libraries are built again at -m32 into <prefix>/i686. This is for a
 # machine whose network refuses the source archives vcpkg's Boost ports download, though it serves release assets;
 # tools/ci_local.py --deps system then builds against it, and tools/boost-test.sh builds the Boost.Test a compiler on
-# another standard library links.
+# another standard library links. --apt names Ubuntu packages of the caller's own, such as librange-v3-dev, installed
+# with the toolchain's; it repeats.
 #
 # Each step checks before it acts, so a second run installs nothing and finishes in seconds. Apt sources are written
 # as files rather than through add-apt-repository, which needs the system Python's apt_pkg module and fails on a
@@ -40,15 +41,17 @@
 
 set -euo pipefail
 
-usage="usage: $0 [--stable] [--requirements FILE]... [--boost LIB[,LIB...]]..."
+usage="usage: $0 [--stable] [--requirements FILE]... [--boost LIB[,LIB...]]... [--apt PKG[,PKG...]]..."
 stable_only=0
 requirements=()
 boost_listed=()
+apt_listed=()
 while [ "$#" -gt 0 ]; do
         case "$1" in
                 --stable) stable_only=1 ;;
                 --requirements) shift; requirements+=("$(realpath "${1:?--requirements needs a file}")") ;;
                 --boost) shift; IFS=, read -ra listed <<< "${1:?--boost needs a library list}"; boost_listed+=("${listed[@]}") ;;
+                --apt) shift; IFS=, read -ra listed <<< "${1:?--apt needs a package list}"; apt_listed+=("${listed[@]}") ;;
                 *) echo "${usage}" >&2; exit 2 ;;
         esac
         shift
@@ -151,6 +154,10 @@ done
 for tier in "${clang_rungs[@]}"; do
         version="$(rung clang "${tier}" version)"
         packages+=("clang-${version}" "clang-tidy-${version}")
+done
+for package in "${apt_listed[@]}"; do
+        package="${package// /}"
+        [ -z "${package}" ] || packages+=("${package}")
 done
 
 missing=()
