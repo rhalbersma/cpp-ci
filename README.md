@@ -261,8 +261,9 @@ python3 -I "$(tools/cpp-ci.sh)/.github/actions/audit/stubs.py" --write
 | a job's inputs, as YAML with their comments | the pins of third-party actions, which are this repository's own |
 | the workflows the caller writes itself, under `[own]` | the audit, claims, pages and trunk test-suite workflows |
 
-The `audit` action runs `stubs.py` without `--write` on every pull request and
-fails on a stub that differs from what renders, on a workflow neither rendered
+The `audit.yml` workflow, called so that its check reads `audit / audit` as
+every other required check reads caller and callee, runs `stubs.py` without
+`--write` on every pull request and fails on a stub that differs from what renders, on a workflow neither rendered
 nor listed under `[own]`, on an input the called workflow does not declare and
 on a comment past 120 columns. A repin is then one line of the manifest and a
 re-render, and two callers' stubs differ only where their manifests say so.
@@ -278,7 +279,7 @@ which adds to the legs it reads from the stubs the audit, which runs the same
 
 ## Workflows
 
-Twenty workflows, and the ten that compile and run the caller's test suite
+Twenty-one workflows, and the ten that compile and run the caller's test suite
 are the ones that say most; this table sorts all of them by what each does with
 that suite.
 
@@ -288,7 +289,7 @@ that suite.
 | Configured and built, not run | `codeql.yml` (its per-header units only), `msvc-analyze.yml` |
 | Configured off; a consumer built instead | `consumption.yml` |
 | Configured for a compile database only | `clang-tidy.yml` |
-| Not configured at all | `clang-format.yml`, `actionlint.yml`, `scorecard.yml`, `compile-budget.yml`, `pages.yml` (an MkDocs site, built strict and deployed from main) |
+| Not configured at all | `clang-format.yml`, `actionlint.yml`, `scorecard.yml`, `compile-budget.yml`, `pages.yml` (an MkDocs site, built strict and deployed from main), `audit.yml` (the audit action's `audit.sh`, from cpp-ci at the caller's pin) |
 
 `Gate`, in the tables below, is the check name to tick under branch
 protection, with `<job>` standing for the caller's own job id: a stub whose job

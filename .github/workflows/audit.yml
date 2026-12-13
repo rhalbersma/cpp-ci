@@ -1,0 +1,53 @@
+#          Copyright Rein Halbersma 2026.
+# Distributed under the Boost Software License, Version 1.0.
+#    (See accompanying file LICENSE_1_0.txt or copy at
+#          http://www.boost.org/LICENSE_1_0.txt)
+
+name: Audit
+
+permissions:
+  contents: read
+
+# No concurrency group: the caller's stub holds it, as a called workflow's github.workflow names the caller.
+
+on:
+  workflow_call:
+    inputs:
+      cpp_ci_ref:
+        description: The cpp-ci commit the caller pins, whose audit.sh runs; the rendered stub passes its own pin.
+        type: string
+        required: true
+      run:
+        description: A check of the caller's own, as a shell command run first in its checkout; empty for none.
+        type: string
+        required: false
+        default: ""
+      layering:
+        description: The layering check's TOML configuration, relative to the caller's checkout.
+        type: string
+        required: false
+        default: tools/layering.toml
+
+jobs:
+  # The audit action's audit.sh, from cpp-ci at the caller's pin: the caller's own check, the stubs against the
+  # manifest, the include comments, the qualified ranges:: and the layering. A called workflow reports as the caller's
+  # job and this one, as every other check a ruleset requires does.
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: rhalbersma/cpp-ci
+          ref: ${{ inputs.cpp_ci_ref }}
+          path: .cpp-ci
+          persist-credentials: false
+
+      - name: Audit
+        env:
+          RUN: ${{ inputs.run }}
+          LAYERING: ${{ inputs.layering }}
+        run: bash .cpp-ci/.github/actions/audit/audit.sh
