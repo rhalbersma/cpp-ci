@@ -130,11 +130,11 @@ jobs:
       # This repository's own actions by owner/repo@sha, not by ./ path: a
       # relative reference resolves against the caller's workspace, which
       # holds the caller's checkout and none of this.
-      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@f60e3de06ae444f7d8d739978495df424aec82d5
+      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@59e6890d5e92aa74a69913d0599478b590032fbb
 
       - name: Resolve the toolchain on this rung
         id: toolchain
-        uses: rhalbersma/cpp-ci/.github/actions/toolchain@f60e3de06ae444f7d8d739978495df424aec82d5
+        uses: rhalbersma/cpp-ci/.github/actions/toolchain@59e6890d5e92aa74a69913d0599478b590032fbb
         with:
           toolchain: gcc
           tier: ${{ inputs.gcc_tier }}
@@ -148,7 +148,7 @@ jobs:
           exit 1
 
       - name: Install GCC
-        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@f60e3de06ae444f7d8d739978495df424aec82d5
+        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@59e6890d5e92aa74a69913d0599478b590032fbb
         with:
           version: ${{ steps.toolchain.outputs.version }}
           trunk: ${{ steps.toolchain.outputs.trunk }}
@@ -175,7 +175,7 @@ jobs:
       - name: Locate the overlay triplets
         if: inputs.vcpkg
         id: overlay
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-overlay@f60e3de06ae444f7d8d739978495df424aec82d5
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-overlay@59e6890d5e92aa74a69913d0599478b590032fbb
 
       - name: Restore vcpkg binary cache
         if: inputs.vcpkg
@@ -188,11 +188,11 @@ jobs:
 
       # vcpkg at this repository's pin rather than the image's, so every leg resolves the same ports.
       - name: Check out vcpkg at the pinned commit
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@f60e3de06ae444f7d8d739978495df424aec82d5
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@59e6890d5e92aa74a69913d0599478b590032fbb
 
       - name: Install the dependencies
         if: inputs.vcpkg
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@f60e3de06ae444f7d8d739978495df424aec82d5
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@59e6890d5e92aa74a69913d0599478b590032fbb
         with:
           triplet: ${{ inputs.vcpkg_triplet }}
           overlay_triplets: ${{ steps.overlay.outputs.triplets }}

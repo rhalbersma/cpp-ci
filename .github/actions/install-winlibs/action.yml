@@ -41,8 +41,33 @@ runs:
         SNAPSHOT: ${{ inputs.snapshot }}
         GH_TOKEN: ${{ inputs.token }}
       run: |
-        releases=$(curl -fsSL --retry 3 --retry-delay 2 -H "Authorization: Bearer ${GH_TOKEN}" \
-          "https://api.github.com/repos/brechtsanders/winlibs_mingw/releases?per_page=100")
+        # A ladder starts every MinGW job at once, and GitHub answers a burst
+        # of authenticated calls with a secondary rate limit: a 403, or a 429,
+        # carrying Retry-After. curl's --retry never retries a 403, so the
+        # loop does, waiting what the API asks or a jittered backoff, and
+        # prints the API's message for any answer it gives up on.
+        releases=""
+        for backoff in 15 30 60 120 240 0; do
+          status=$(curl -sSL -o releases.json -D headers.txt -w '%{http_code}' \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            "https://api.github.com/repos/brechtsanders/winlibs_mingw/releases?per_page=100") || status=000
+          if [ "$status" = 200 ]; then
+            releases=$(cat releases.json)
+            break
+          fi
+          echo "::warning::The WinLibs releases lookup answered HTTP ${status}: $(head -c 300 releases.json 2>/dev/null)"
+          case "$status" in
+            403|429|5??|000) ;;
+            *) exit 1 ;;
+          esac
+          [ "$backoff" = 0 ] && exit 1
+          # Only the delay-seconds form; an HTTP date falls back to the backoff.
+          retry_after=$(sed -n 's/^[Rr]etry-[Aa]fter: *\([0-9]\{1,4\}\)\r\{0,1\}$/\1/p' headers.txt 2>/dev/null | tail -1)
+          wait=${retry_after:-$backoff}
+          [ "$wait" -gt 300 ] && wait=300
+          sleep $(( wait + RANDOM % 15 ))
+        done
+        rm -f releases.json headers.txt
 
         if [ "$SNAPSHOT" = "true" ]; then
           tag=$(echo "$releases" | grep '"tag_name"' | cut -d'"' -f4 | grep -i snapshot | head -1)
@@ -95,7 +120,7 @@ runs:
       env:
         URL: ${{ steps.resolve.outputs.url }}
       run: |
-        curl -fsSL --retry 3 --retry-delay 2 "$URL" -o winlibs.7z
+        curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 "$URL" -o winlibs.7z
         7z x winlibs.7z -oC:/winlibs_extract
         mv C:/winlibs_extract/mingw64 C:/winlibs
         rm -rf C:/winlibs_extract

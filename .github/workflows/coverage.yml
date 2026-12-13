@@ -120,11 +120,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@f60e3de06ae444f7d8d739978495df424aec82d5
+      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@59e6890d5e92aa74a69913d0599478b590032fbb
 
       - name: Resolve the toolchain on this rung
         id: toolchain
-        uses: rhalbersma/cpp-ci/.github/actions/toolchain@f60e3de06ae444f7d8d739978495df424aec82d5
+        uses: rhalbersma/cpp-ci/.github/actions/toolchain@59e6890d5e92aa74a69913d0599478b590032fbb
         with:
           toolchain: gcc
           tier: ${{ inputs.gcc_tier }}
@@ -138,13 +138,13 @@ jobs:
           exit 1
 
       - name: Install GCC
-        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@f60e3de06ae444f7d8d739978495df424aec82d5
+        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@59e6890d5e92aa74a69913d0599478b590032fbb
         with:
           version: ${{ steps.toolchain.outputs.version }}
           trunk: ${{ steps.toolchain.outputs.trunk }}
 
       - name: Install gcovr
-        uses: rhalbersma/cpp-ci/.github/actions/install-gcovr@f60e3de06ae444f7d8d739978495df424aec82d5
+        uses: rhalbersma/cpp-ci/.github/actions/install-gcovr@59e6890d5e92aa74a69913d0599478b590032fbb
 
       - name: Name the toolchain
         env:
@@ -176,10 +176,10 @@ jobs:
 
       # vcpkg at this repository's pin rather than the image's, so every leg resolves the same ports.
       - name: Check out vcpkg at the pinned commit
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@f60e3de06ae444f7d8d739978495df424aec82d5
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@59e6890d5e92aa74a69913d0599478b590032fbb
 
       - name: Install the test dependencies
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@f60e3de06ae444f7d8d739978495df424aec82d5
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@59e6890d5e92aa74a69913d0599478b590032fbb
         with:
           triplet: ${{ inputs.vcpkg_triplet }}
           features: ${{ inputs.vcpkg_features }}
@@ -248,7 +248,7 @@ jobs:
       # before pushing; the script carries the reasons for each exclusion.
       - name: Generate coverage report
         id: report
-        uses: rhalbersma/cpp-ci/.github/actions/gcovr@f60e3de06ae444f7d8d739978495df424aec82d5
+        uses: rhalbersma/cpp-ci/.github/actions/gcovr@59e6890d5e92aa74a69913d0599478b590032fbb
         with:
           gcov: ${{ env.TOOLCHAIN_GCOV }}
           working_directory: ${{ inputs.source_dir }}
