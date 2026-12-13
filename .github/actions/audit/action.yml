@@ -1,0 +1,45 @@
+#          Copyright Rein Halbersma 2026.
+# Distributed under the Boost Software License, Version 1.0.
+#    (See accompanying file LICENSE_1_0.txt or copy at
+#          http://www.boost.org/LICENSE_1_0.txt)
+
+name: Audit
+description: >
+  Check what no compiler checks, in the caller's checkout: that its workflow
+  stubs are what its .github/cpp-ci.toml renders and that every workflow is
+  either rendered or declared its own (stubs.py), that every name an
+  include's trailing comment lists is used (include_comments.py), that every
+  ranges:: names whose ranges it means (qualified_ranges.py), and that the
+  headers are layered (the layering action's layering.py). Each script lives
+  beside the action that runs it, so a developer runs the same ones before
+  pushing. Every check runs, and the action fails if any did. Expects Python
+  3.11 or later, for tomllib, as the Ubuntu runner images carry.
+
+inputs:
+  layering:
+    description: >
+      The layering check's TOML configuration, relative to the caller's
+      checkout; layering.py's docstring gives the keys.
+    required: false
+    default: tools/layering.toml
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        LAYERING: ${{ inputs.layering }}
+      run: |
+        set -uo pipefail
+        status=0
+        run() {
+          echo "::group::$1"
+          shift
+          "$@" || status=1
+          echo "::endgroup::"
+        }
+        run "The stubs render from .github/cpp-ci.toml" python3 -I "$GITHUB_ACTION_PATH/stubs.py"
+        run "Every name an include comment lists is used" python3 -I "$GITHUB_ACTION_PATH/include_comments.py"
+        run "Every ranges:: says whose ranges it means" python3 -I "$GITHUB_ACTION_PATH/qualified_ranges.py"
+        run "The headers are layered" python3 -I "$GITHUB_ACTION_PATH/../layering/layering.py" "$LAYERING"
+        exit "${status}"
