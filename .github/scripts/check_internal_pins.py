@@ -32,6 +32,7 @@ def at(sha: str, path: str) -> bytes | None:
 def main() -> int:
     failures = []
     seen_pins: dict[str, set[str]] = {}
+    pinned_paths: set[tuple[str, str]] = set()
     for wf in sorted(pathlib.Path(".github/workflows").glob("*.yml")):
         doc = yaml.safe_load(wf.read_text())
         for job in (doc.get("jobs") or {}).values():
@@ -50,6 +51,7 @@ def main() -> int:
                 # same mistake one level down: the action resolves, and then
                 # ignores what it was handed.
                 seen_pins.setdefault(sha, set()).add(wf.name)
+                pinned_paths.add((sha, path))
 
                 declared = set(yaml.safe_load(manifest).get("inputs") or {})
                 for given in (step.get("with") or {}):
@@ -92,6 +94,20 @@ def main() -> int:
         failures.append(
             f"internal pins name {len(seen_pins)} different commits: {listed}"
         )
+
+    # A pinned action that differs from this commit's copy is not wrong on a
+    # pull request, which may be the one changing it, but a release tagged
+    # there ships a workflow running an older action than its own commit
+    # holds. Rendered stubs make that fatal: the audit at the pin renders the
+    # caller's stubs the old way and fails every caller that renders them the
+    # new way. Tag only a commit that prints no such warning.
+    stale = sorted(
+        f"{path} at {sha[:7]}"
+        for sha, path in pinned_paths
+        if subprocess.run(["git", "diff", "--quiet", sha, "HEAD", "--", path]).returncode != 0
+    )
+    for s in stale:
+        print(f"::warning::{s} differs from HEAD's copy: repin before tagging a release here")
 
     for f in failures:
         print(f"::error::{f}")
