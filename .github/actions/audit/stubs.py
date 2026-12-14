@@ -413,7 +413,7 @@ class Renderer:
         out += "on:\n  pull_request:\n    branches: [ main ]\n  workflow_dispatch:\n\njobs:\n"
         out += comment("The stubs render from the manifest, every name an include comment lists is used, every ranges:: names its namespace, and the headers are layered.", 2)
         out += f"  audit:\n    uses: {self.cpp_ci_uses('workflows', 'audit.yml')}\n"
-        given = f"cpp_ci_ref: {self.m['pin']}\n" + "".join(f"{key}: {spec[key]}\n" for key in ("run", "layering") if key in spec)
+        given = "".join(f"{key}: {spec[key]}\n" for key in ("run", "layering") if key in spec)
         out += self.with_block("audit.yml", given, shared=False)
         return out
 

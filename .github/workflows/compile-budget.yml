@@ -106,11 +106,11 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@e5ce652a9d2a626c21ab3ff64c54ab7c28490f84
+      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@a8e39f8c95a6054dd4ebb4d987afec756435c23b
 
       - name: Resolve the toolchain on this rung
         id: toolchain
-        uses: rhalbersma/cpp-ci/.github/actions/toolchain@e5ce652a9d2a626c21ab3ff64c54ab7c28490f84
+        uses: rhalbersma/cpp-ci/.github/actions/toolchain@a8e39f8c95a6054dd4ebb4d987afec756435c23b
         with:
           toolchain: clang
           tier: ${{ inputs.clang_tier }}
@@ -125,14 +125,14 @@ jobs:
 
       # Not a compiler here: only the standard library Clang pairs with is wanted.
       - name: Install the paired libstdc++
-        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@e5ce652a9d2a626c21ab3ff64c54ab7c28490f84
+        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@a8e39f8c95a6054dd4ebb4d987afec756435c23b
         with:
           version: ${{ steps.toolchain.outputs.gcc_version }}
           trunk: ${{ steps.toolchain.outputs.gcc_trunk }}
           symlink_binaries: "false"
 
       - name: Install Clang
-        uses: rhalbersma/cpp-ci/.github/actions/install-clang@e5ce652a9d2a626c21ab3ff64c54ab7c28490f84
+        uses: rhalbersma/cpp-ci/.github/actions/install-clang@a8e39f8c95a6054dd4ebb4d987afec756435c23b
         with:
           version: ${{ steps.toolchain.outputs.version }}
           llvm_suffix: ${{ steps.toolchain.outputs.llvm_suffix }}
@@ -148,11 +148,11 @@ jobs:
 
       - name: Check out vcpkg at the pinned commit
         if: hashFiles('vcpkg.json') != ''
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@e5ce652a9d2a626c21ab3ff64c54ab7c28490f84
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@a8e39f8c95a6054dd4ebb4d987afec756435c23b
 
       - name: Install the dependencies
         if: hashFiles('vcpkg.json') != ''
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@e5ce652a9d2a626c21ab3ff64c54ab7c28490f84
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@a8e39f8c95a6054dd4ebb4d987afec756435c23b
         with:
           triplet: ${{ inputs.vcpkg_triplet }}
           features: ${{ inputs.vcpkg_features }}
@@ -246,7 +246,7 @@ jobs:
           echo "flags=$flags" >> "$GITHUB_OUTPUT"
 
       - name: Measure and compare
-        uses: rhalbersma/cpp-ci/.github/actions/compile-budget@e5ce652a9d2a626c21ab3ff64c54ab7c28490f84
+        uses: rhalbersma/cpp-ci/.github/actions/compile-budget@a8e39f8c95a6054dd4ebb4d987afec756435c23b
         with:
           root: ${{ inputs.root }}
           base_root: ${{ steps.base.outputs.root }}

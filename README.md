@@ -274,8 +274,8 @@ are the same in every caller too: `tools/cpp-ci.sh` checks out this repository
 at the pin, `tools/setup-toolchain.sh` installs CI's toolchain through it with
 the manifest's `[setup]` requirements and Boost libraries, and
 `tools/ci-local.sh` hands its arguments to [`tools/ci_local.py`](tools/ci_local.py),
-which adds to the legs it reads from the stubs the audit, which runs the same
-`audit.sh` the action does, and the legs a manifest names under `[local]`.
+which adds to the legs it reads from the stubs, the audit's among them, the legs
+a manifest names under `[local]`.
 
 ## Workflows
 
@@ -289,7 +289,7 @@ that suite.
 | Configured and built, not run | `codeql.yml` (its per-header units only), `msvc-analyze.yml` |
 | Configured off; a consumer built instead | `consumption.yml` |
 | Configured for a compile database only | `clang-tidy.yml` |
-| Not configured at all | `clang-format.yml`, `actionlint.yml`, `scorecard.yml`, `compile-budget.yml`, `pages.yml` (an MkDocs site, built strict and deployed from main), `audit.yml` (the audit action's `audit.sh`, from cpp-ci at the caller's pin) |
+| Not configured at all | `clang-format.yml`, `actionlint.yml`, `scorecard.yml`, `compile-budget.yml`, `pages.yml` (an MkDocs site, built strict and deployed from main), `audit.yml` (the audit action) |
 
 `Gate`, in the tables below, is the check name to tick under branch
 protection, with `<job>` standing for the caller's own job id: a stub whose job

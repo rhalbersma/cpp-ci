@@ -24,6 +24,7 @@ Each shared workflow maps to the legs its Linux runner runs, with the same cmake
     consumption.yml                        the library installed, then each consumption model built and run
     clang-format.yml                       clang-format --dry-run --Werror over the stub's paths
     actionlint.yml                         actionlint over the stub's workflow glob
+    audit.yml                              audit: the audit action's audit.sh, with the stub's run and layering
     pages.yml                              site: MkDocs, hash-pinned into a virtual environment, built --strict
     anything else                          listed as skipped, with the reason
 
@@ -33,8 +34,7 @@ sanitizer leg takes the sanitizer's own id, as asan-15 or ubsan-clang-22. The on
 format, coverage and consumption, suffixed with the job where a caller has two stubs of one and the job is named
 otherwise. A name two stubs would still share is prefixed with the stub's file name.
 
-Where the caller keeps .github/cpp-ci.toml, it adds legs too: audit, where the Audit workflow is rendered, running the
-audit action's audit.sh with the manifest's [audit] run and layering; and each [local.L], the caller's own shell
+Where the caller keeps .github/cpp-ci.toml, each [local.L] in it adds a leg: the caller's own shell
 command run in its checkout with OUT naming the leg's directory, after format or, with after = "stable", after the
 stable rung's suites. --quick keeps what a commit should pass: actionlint, format, audit, and the stable rung of the
 gcc_ladder, clang_ladder and clang-tidy stubs.
@@ -654,15 +654,8 @@ def manifest(caller):
 
 
 def manifest_legs(ctx, spec, position):
-    """What the manifest adds: the audit where its workflow is rendered, and the caller's own legs."""
+    """What the manifest adds: the caller's own legs."""
     legs = []
-    workflows = ctx.caller / ".github/workflows"
-    if (workflows / "audit.yml").is_file():
-        audit = spec.get("audit", {})
-        env = {"RUN": audit.get("run", ""), "LAYERING": audit.get("layering", "tools/layering.toml")}
-        what = "audit.yml: the stubs, the include comments, the qualified ranges:: and the layering"
-        legs.append(Leg("audit", (CHECKS, 0, 0, "audit.yml", position), None, what + (f", after {env['RUN']}" if env["RUN"] else ""),
-                        [Step(["bash", str(ctx.cpp_ci / ".github/actions/audit/audit.sh")], env, ctx.caller)]))
     for place, (name, own) in enumerate(sorted(spec.get("local", {}).items())):
         after = own.get("after", "format")
         if after not in OWN_AFTER or not own.get("run"):
@@ -672,6 +665,14 @@ def manifest_legs(ctx, spec, position):
                         [Step(["bash", "-c", f"set -euo pipefail; {own['run']}"], {"OUT": str(ctx.leg_dir(name))},
                               ctx.caller)]))
     return legs
+
+
+def audit_leg(ctx, stub, given, position):
+    """audit.yml: the audit action's script, with the stub's run and layering."""
+    env = {"RUN": given["run"], "LAYERING": given["layering"]}
+    what = f"{stub[0]}/{stub[1]}: the stubs, the include comments, the qualified ranges:: and the layering"
+    return Leg("audit", (CHECKS, 0, 0, stub[0], position), None, what + (f", after {env['RUN']}" if env["RUN"] else ""),
+               [Step(["bash", str(ctx.cpp_ci / ".github/actions/audit/audit.sh")], env, ctx.caller)], stub=stub)
 
 
 def site_leg(ctx, stub, given, position):
@@ -733,6 +734,8 @@ def discover(ctx):
             legs += tidy_legs(ctx, stub, given, position)
         elif workflow == "sanitizers":
             legs += sanitizer_legs(ctx, stub, given, position)
+        elif workflow == "audit":
+            legs.append(audit_leg(ctx, stub, given, position))
         elif workflow == "pages":
             legs.append(site_leg(ctx, stub, given, position))
         else:

@@ -117,7 +117,7 @@ jobs:
 
       - name: Locate the overlay triplets
         id: overlay
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-overlay@e5ce652a9d2a626c21ab3ff64c54ab7c28490f84
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-overlay@a8e39f8c95a6054dd4ebb4d987afec756435c23b
 
       # The newest runtime of the leg's release, on the newest iPhone that
       # runtime supports, booted before the build so it is ready by the tests.
@@ -163,10 +163,10 @@ jobs:
 
       # vcpkg at this repository's pin rather than the image's, so every leg resolves the same ports.
       - name: Check out vcpkg at the pinned commit
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@e5ce652a9d2a626c21ab3ff64c54ab7c28490f84
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@a8e39f8c95a6054dd4ebb4d987afec756435c23b
 
       - name: Install the test dependencies
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@e5ce652a9d2a626c21ab3ff64c54ab7c28490f84
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@a8e39f8c95a6054dd4ebb4d987afec756435c23b
         with:
           triplet: ${{ env.TRIPLET }}
           features: ${{ inputs.vcpkg_features }}
