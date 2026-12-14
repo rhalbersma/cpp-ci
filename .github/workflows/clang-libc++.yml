@@ -106,7 +106,7 @@ jobs:
       legs: ${{ steps.ladder.outputs.matrix }}
     steps:
       - id: ladder
-        uses: rhalbersma/cpp-ci/.github/actions/toolchain@e5ce652a9d2a626c21ab3ff64c54ab7c28490f84
+        uses: rhalbersma/cpp-ci/.github/actions/toolchain@a8e39f8c95a6054dd4ebb4d987afec756435c23b
         with:
           mode: matrix
           toolchain: clang
@@ -131,12 +131,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@e5ce652a9d2a626c21ab3ff64c54ab7c28490f84
+      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@a8e39f8c95a6054dd4ebb4d987afec756435c23b
 
       # No paired libstdc++: libc++ replaces it, which is the point of this
       # workflow, and the ladder's gcc_version applies to the other one.
       - name: Install Clang and libc++
-        uses: rhalbersma/cpp-ci/.github/actions/install-clang@e5ce652a9d2a626c21ab3ff64c54ab7c28490f84
+        uses: rhalbersma/cpp-ci/.github/actions/install-clang@a8e39f8c95a6054dd4ebb4d987afec756435c23b
         with:
           version: ${{ matrix.version }}
           llvm_suffix: ${{ matrix.llvm_suffix }}
@@ -144,7 +144,7 @@ jobs:
 
       - name: Locate the overlay triplets
         id: overlay
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-overlay@e5ce652a9d2a626c21ab3ff64c54ab7c28490f84
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-overlay@a8e39f8c95a6054dd4ebb4d987afec756435c23b
 
       - name: Name the toolchain and its cache
         env:
@@ -176,10 +176,10 @@ jobs:
 
       # vcpkg at this repository's pin rather than the image's, so every leg resolves the same ports.
       - name: Check out vcpkg at the pinned commit
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@e5ce652a9d2a626c21ab3ff64c54ab7c28490f84
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@a8e39f8c95a6054dd4ebb4d987afec756435c23b
 
       - name: Install the test dependencies
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@e5ce652a9d2a626c21ab3ff64c54ab7c28490f84
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@a8e39f8c95a6054dd4ebb4d987afec756435c23b
         with:
           triplet: ${{ inputs.vcpkg_triplet }}
           features: ${{ inputs.vcpkg_features }}

@@ -494,8 +494,7 @@ class Manifest(Fixture):
     """A caller keeping .github/cpp-ci.toml, with an Audit and a Pages stub and two legs of its own."""
 
     workflows = WORKFLOWS | {
-        "audit.yml": "name: Audit\non: push\njobs:\n  audit:\n    runs-on: ubuntu-24.04\n    steps:\n"
-                     f"      - uses: rhalbersma/cpp-ci/.github/actions/audit@{PIN}\n",
+        "audit.yml": stub({"audit": ("audit", {"run": "python3 -I tools/audit.py"})}),
         "pages.yml": stub({"pages": ("pages", {"requirements": "doc/requirements.txt"})}),
     }
 
@@ -504,7 +503,7 @@ class Manifest(Fixture):
         self.legs = ci_local.discover(self.ctx)
 
     def test_the_audit_and_the_site_run_after_format(self):
-        self.rediscover('[audit]\nrun = "python3 -I tools/audit.py"\n')
+        self.rediscover("")
         self.assertEqual(self.runnable()[:4], ["actionlint", "format", "audit", "site"])
         audit = self.leg("audit").steps[0]
         self.assertEqual(audit.argv[-1], str(ci_local.CPP_CI / ".github/actions/audit/audit.sh"))

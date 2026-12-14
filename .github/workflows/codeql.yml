@@ -117,7 +117,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@e5ce652a9d2a626c21ab3ff64c54ab7c28490f84
+      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@a8e39f8c95a6054dd4ebb4d987afec756435c23b
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
@@ -127,7 +127,7 @@ jobs:
 
       - name: Resolve the toolchain on this rung
         id: toolchain
-        uses: rhalbersma/cpp-ci/.github/actions/toolchain@e5ce652a9d2a626c21ab3ff64c54ab7c28490f84
+        uses: rhalbersma/cpp-ci/.github/actions/toolchain@a8e39f8c95a6054dd4ebb4d987afec756435c23b
         with:
           toolchain: gcc
           tier: ${{ inputs.gcc_tier }}
@@ -143,7 +143,7 @@ jobs:
       # The image's default GCC is older than these libraries need; the
       # extractor reads whatever standard library the build does.
       - name: Install GCC
-        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@e5ce652a9d2a626c21ab3ff64c54ab7c28490f84
+        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@a8e39f8c95a6054dd4ebb4d987afec756435c23b
         with:
           version: ${{ steps.toolchain.outputs.version }}
           trunk: ${{ steps.toolchain.outputs.trunk }}
@@ -168,10 +168,10 @@ jobs:
 
       # vcpkg at this repository's pin rather than the image's, so every leg resolves the same ports.
       - name: Check out vcpkg at the pinned commit
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@e5ce652a9d2a626c21ab3ff64c54ab7c28490f84
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@a8e39f8c95a6054dd4ebb4d987afec756435c23b
 
       - name: Install the test dependencies
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@e5ce652a9d2a626c21ab3ff64c54ab7c28490f84
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@a8e39f8c95a6054dd4ebb4d987afec756435c23b
         with:
           triplet: ${{ inputs.vcpkg_triplet }}
           features: ${{ inputs.vcpkg_features }}
