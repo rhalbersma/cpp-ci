@@ -15,6 +15,7 @@
 #   GCC and Clang at every rung of .github/actions/toolchain/toolchains.json, GCC's development rung as the trunk
 #   snapshot under g++-N; clang-tidy for each Clang; clang-format and libc++ at the stable rung alone; and the stable
 #   GCC's 32-bit multilib, for i686 legs;
+#   CMake, from Kitware's apt archive, since the release's is older than the 3.30 the callers require;
 #   gcovr, from .github/actions/install-gcovr/requirements.txt, pinned by hash;
 #   actionlint, at the release the actionlint workflow builds, checked against that release's checksums, outside
 #   --stable;
@@ -25,7 +26,7 @@
 # --stable installs the stable rungs' GCC and Clang alone, with gcovr and the requirements files: what a job that builds
 # on that rung needs, without actionlint and vcpkg, which it never runs and which would only add GitHub downloads that
 # can fail. --requirements installs a caller's own
-# hash-pinned requirements file into ~/.local, such as the CMake or the FileCheck its workflows pin; it repeats.
+# hash-pinned requirements file into ~/.local, such as the FileCheck its workflows pin; it repeats.
 # --boost names Boost libraries, by the names Boost's CMake build takes, such as hash2,test,unordered; it repeats,
 # and every library named is built by the stable GCC into BOOST_PREFIX, else /usr/local. Outside --stable, where the
 # stable GCC's multilib is installed, the same libraries are built again at -m32 into <prefix>/i686. This is for a
@@ -123,6 +124,9 @@ sources_changed=0
 if [ ! -s /usr/share/keyrings/llvm.gpg ]; then
         curl -fsSL --retry 8 --retry-delay 15 https://apt.llvm.org/llvm-snapshot.gpg.key | $SUDO gpg --batch --yes --dearmor -o /usr/share/keyrings/llvm.gpg
 fi
+if [ ! -s /usr/share/keyrings/kitware.gpg ]; then
+        curl -fsSL --retry 8 --retry-delay 15 https://apt.kitware.com/keys/kitware-archive-latest.asc | $SUDO gpg --batch --yes --dearmor -o /usr/share/keyrings/kitware.gpg
+fi
 if [ ! -s /usr/share/keyrings/ubuntu-toolchain.gpg ]; then
         curl -fsSL --retry 8 --retry-delay 15 "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x60c317803a41ba51845e371a1e9377a2ba9ef27f" \
                 | $SUDO gpg --batch --yes --dearmor -o /usr/share/keyrings/ubuntu-toolchain.gpg
@@ -132,6 +136,9 @@ for tier in "${clang_rungs[@]}"; do
         llvm_sources+="deb [signed-by=/usr/share/keyrings/llvm.gpg] https://apt.llvm.org/${codename}/ llvm-toolchain-${codename}$(rung clang "${tier}" llvm_suffix) main"$'\n'
 done
 write_if_changed /etc/apt/sources.list.d/cpp-ci-llvm.list "${llvm_sources%$'\n'}" && sources_changed=1
+write_if_changed /etc/apt/sources.list.d/cpp-ci-kitware.list \
+        "deb [signed-by=/usr/share/keyrings/kitware.gpg] https://apt.kitware.com/ubuntu/ ${codename} main" \
+        && sources_changed=1
 write_if_changed /etc/apt/sources.list.d/cpp-ci-ubuntu-toolchain.list \
         "deb [signed-by=/usr/share/keyrings/ubuntu-toolchain.gpg] https://ppa.launchpadcontent.net/ubuntu-toolchain-r/test/ubuntu ${codename} main" \
         && sources_changed=1
@@ -146,7 +153,7 @@ for legacy in /etc/apt/sources.list.d/llvm.list /etc/apt/sources.list.d/ubuntu-t
         fi
 done
 
-packages=("clang-format-${clang_stable}" "libc++-${clang_stable}-dev" "libc++abi-${clang_stable}-dev")
+packages=(cmake "clang-format-${clang_stable}" "libc++-${clang_stable}-dev" "libc++abi-${clang_stable}-dev")
 for version in "${gcc_versions[@]}"; do
         packages+=("g++-${version}")
 done
@@ -164,6 +171,8 @@ missing=()
 for package in "${packages[@]}"; do
         dpkg-query -W -f='${Status}' "${package}" 2>/dev/null | grep -q "install ok installed" || missing+=("${package}")
 done
+# The release's own CMake counts as installed, so a version below the callers' 3.30 counts as missing.
+dpkg --compare-versions "$(dpkg-query -W -f='${Version}' cmake 2>/dev/null)" ge 3.30 || missing+=(cmake)
 # apt-get update exits 0 when a source refuses its index, and apt then reads a package name it has no index for as a
 # pattern: during a 503 brownout on ppa.launchpadcontent.net, "g++-15" installed clang-15 and flang-15 and exited 0.
 # A package counts as available only where its own name heads apt-cache policy with a candidate, and the install
@@ -298,14 +307,8 @@ boost_targets=("${boost_prefix}:")
 [ "${stable_only}" -eq 1 ] || [ "${machine}" != x86_64 ] || boost_targets+=("${boost_prefix}/i686:-m32")
 boost=""
 if [ "${#boost_libraries[@]}" -gt 0 ]; then
-        cmake="${local_bin}/cmake"
-        [ -x "${cmake}" ] || cmake=cmake
-        # pip's cmake is a Python launcher that finds its package under the caller's HOME, which sudo replaces, so the
-        # build runs the binary it launches: CMAKE_COMMAND, as a script run through the launcher reports it.
-        cmake_command="$(mktemp)"
-        echo 'message("${CMAKE_COMMAND}")' > "${cmake_command}"
-        cmake="$("${cmake}" -P "${cmake_command}" 2>&1)"
-        rm -f "${cmake_command}"
+        # The apt CMake installed above, by its path: a runner image's own CMake earlier on PATH may be another release.
+        cmake=/usr/bin/cmake
         for target in "${boost_targets[@]}"; do
                 prefix="${target%%:*}"
                 flags="${target#*:}"
