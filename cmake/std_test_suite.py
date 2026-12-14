@@ -640,12 +640,18 @@ MSVC_KEPT = re.compile(r"^/(D|U|EH|Zc:|permissive|GR|w[1-4]?\d|wd\d|utf-8)")
 
 
 def msvc_options(sections: list[list[str]], config: Config) -> list[str]:
-    """One configuration of the cross product: the first line of each section, preferring /std:c++latest."""
+    """One configuration of the cross product: the first line of each section, preferring /std:c++latest, conforming.
+
+    A section that tests both /permissive and /permissive- yields the latter, the
+    mode a library written to the standard is built in: under /permissive, MSVC
+    does not take the alternative tokens such as `and` as operators.
+    """
     chosen: list[str] = []
     for section in sections:
         if not section:
             continue
-        pick = next((s for s in section if "/std:c++latest" in s), section[0])
+        latest = [s for s in section if "/std:c++latest" in s]
+        pick = next((s for s in latest if "/permissive-" in s.split()), latest[0] if latest else section[0])
         chosen += pick.split()
     kept = [o for o in chosen if MSVC_KEPT.match(o) and not o.startswith("/std:")]
     if config.gcc_style:

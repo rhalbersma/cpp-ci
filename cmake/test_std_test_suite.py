@@ -205,6 +205,19 @@ class Msvc(unittest.TestCase):
             _, _, options, _ = sts.msvc_classify("tests/GH_1/test.cpp", "", GCC, root)
             self.assertEqual(options, ["-D_ITERATOR_DEBUG_LEVEL=0"])
 
+    def test_env_conforming(self):
+        # P0912R5_coroutine: /permissive precedes /permissive- under /std:c++latest, and only the latter takes `and`.
+        with tempfile.TemporaryDirectory() as root:
+            root = pathlib.Path(root)
+            (root / "tests" / "GH_3").mkdir(parents=True)
+            (root / "tests" / "GH_3" / "env.lst").write_text(
+                "RUNALL_CROSSLIST\n"
+                'PM_CL="/EHsc /MD /std:c++20 /permissive-"\n'
+                'PM_CL="/EHsc /MD /std:c++latest /permissive"\n'
+                'PM_CL="/EHsc /MD /std:c++latest /permissive-"\n'
+            )
+            self.assertEqual(sts.msvc_classify("tests/GH_3/test.cpp", "", MSVC, root)[2], ["/EHsc", "/permissive-"])
+
     def test_force_include(self):
         # P0088R3_variant: a copy of libc++'s tests, which includes a header from the STL's LLVM submodule.
         with tempfile.TemporaryDirectory() as root:
