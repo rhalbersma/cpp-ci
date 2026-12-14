@@ -196,6 +196,38 @@ class Check(unittest.TestCase):
             self.assertEqual(status, 1)
             self.assertIn("tools/ci-local.sh is not executable", err)
 
+    def test_the_readme_tables_render_between_the_markers_and_a_drifted_cell_fails(self):
+        readme = f"# Demo\n\nWe test:\n\n{stubs.README_BEGIN}\nan old table\n{stubs.README_END}\n\nMore prose.\n"
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            (root / ".github/workflows").mkdir(parents=True)
+            (root / stubs.MANIFEST).write_text(MANIFEST + '\n[readme]\nrepository = "someone/demo"\nmsvc_floor = "17.11"\n', encoding="utf-8")
+            (root / stubs.README).write_text(readme, encoding="utf-8")
+            self.assertEqual(self.run_main(root, "--write")[0], 0)
+            text = (root / stubs.README).read_text(encoding="utf-8")
+            self.assertTrue(text.startswith("# Demo\n\nWe test:\n\n"))
+            self.assertTrue(text.endswith(f"{stubs.README_END}\n\nMore prose.\n"))
+            self.assertNotIn("an old table", text)
+            compilers = re.findall(r"^\| (?:Linux|Windows|macOS) \| ([^|]+) \| ([^|]+) \|", text, re.M)
+            self.assertEqual(compilers, [("GCC", "libstdc++"), ("MinGW", "libstdc++"), ("Clang", "libstdc++"), ("Clang", "libc++"), ("Apple Clang", "libc++"), ("Clang-CL", "MSVC"), ("MSVC", "MSVC")])
+            self.assertEqual(re.findall(r"^\| (s390x|WebAssembly|Android|iOS) \|", text, re.M), ["s390x", "WebAssembly", "Android", "iOS"])
+            self.assertRegex(text, r"\| Windows \| MSVC \| MSVC \| \S+ \(17\.11\+\) \|")
+            self.assertIn("(https://github.com/someone/demo/actions/workflows/clang-libc%2B%2B.yml)", text)
+            self.assertEqual(self.run_main(root), (0, ""))
+            (root / stubs.README).write_text(text.replace("| Linux | GCC | libstdc++ | ", "| Linux | GCC | libstdc++ | 14 or "), encoding="utf-8")
+            status, err = self.run_main(root)
+            self.assertEqual(status, 1)
+            self.assertIn("README.md differs", err)
+            (root / stubs.README).write_text("# Demo\n", encoding="utf-8")
+            status, err = self.run_main(root)
+            self.assertEqual(status, 1)
+            self.assertIn("README.md needs one line", err)
+
+    def test_a_readme_row_follows_the_callers_own_inputs(self):
+        manifest = MANIFEST + '\n[ladders.ios]\nwith = """\nios_versions: "26,27"\n"""\n\n[readme]\nrepository = "someone/demo"\n'
+        tables = renderer(manifest).readme_tables()
+        self.assertRegex(tables, r"\| iOS \| Apple Clang \| libc\+\+ \| Xcode [^,|]+, [^,|]+ \| iOS 26, 27, in the Simulator \|")
+
     def test_a_missing_manifest_fails(self):
         with tempfile.TemporaryDirectory() as directory:
             self.assertEqual(self.run_main(pathlib.Path(directory))[0], 1)

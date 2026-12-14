@@ -44,17 +44,21 @@ Beside the stubs, the three scripts every caller runs locally render from the ma
 checks out cpp-ci at the pin, tools/setup-toolchain.sh, which installs CI's toolchain through it, and
 tools/ci-local.sh, which runs CI's Linux legs through cpp-ci's tools/ci_local.py.
   [own.W]        a workflow of the caller's own; canary = true has the canary dispatch it
+  [readme]       repository: the caller's owner/name, for its badges; msvc_floor: the oldest MSVC 2022 it supports, as
+                 17.11. With it, the README's CI tables render between two marker lines the caller places in README.md
 """
 
 from __future__ import annotations
 
 import argparse
 import difflib
+import json
 import pathlib
 import re
 import sys
 import textwrap
 import tomllib
+import urllib.parse
 
 CPP_CI = pathlib.Path(__file__).resolve().parents[3]
 REPOSITORY = "rhalbersma/cpp-ci"
@@ -123,6 +127,23 @@ LEGS = {
 # Rendered whatever the manifest says, besides the ladders and the analyses.
 CHECKS = ["actionlint", "audit", "canary", "changes", "claims", "clang-format", "codeql", "compile-budget", "consumption", "coverage", "pages", "scorecard"]
 
+README = "README.md"
+README_BEGIN = "<!-- cpp-ci: begin of what renders from .github/cpp-ci.toml -->"
+README_END = "<!-- cpp-ci: end of what renders from .github/cpp-ci.toml -->"
+
+# The README's ladders, a row each: platform, compiler, standard library, toolchain family and stub.
+TOOLCHAIN_ROWS = [
+    ("Linux", "GCC", "libstdc++", "gcc", "gcc"),
+    ("Windows", "MinGW", "libstdc++", "mingw", "mingw"),
+    ("Linux", "Clang", "libstdc++", "clang", "clang"),
+    ("Linux", "Clang", "libc++", "clang", "clang-libc++"),
+    ("macOS", "Apple Clang", "libc++", "apple-clang", "apple-clang"),
+    ("Windows", "Clang-CL", "MSVC", "msvc", "clang-cl"),
+    ("Windows", "MSVC", "MSVC", "msvc", "msvc"),
+]
+
+RUNGS = ["stable", "qualification", "development"]
+
 SHARED_UNBUILT = [r"\.md$", r"^LICENSE_1_0\.txt$", r"^doc/", r"^tools/", r"^mkdocs\.yml$", r"^\.clang-format$", r"^\.git-blame-ignore-revs$", r"^\.github/cpp-ci\.toml$"]
 
 
@@ -150,6 +171,9 @@ class Renderer:
         self.ladders = manifest.get("ladders", {})
         self.jobs = manifest.get("jobs", {})
         self.own = manifest.get("own", {})
+        self.readme_spec = manifest.get("readme", {})
+        if self.readme_spec and not re.fullmatch(r"[\w.-]+/[\w.-]+", str(self.readme_spec.get("repository", ""))):
+            raise ManifestError(f"{MANIFEST}: [readme] needs repository as owner/name")
         for name in self.ladders:
             if name not in LADDERS:
                 raise ManifestError(f"{MANIFEST}: [ladders.{name}] names no ladder; the ladders are {', '.join(LADDERS)}")
@@ -477,6 +501,74 @@ class Renderer:
                 'exec python3 -I "${cpp_ci}/tools/ci_local.py" --caller "${root}" --deps "${CI_LOCAL_DEPS:-system}" "$@"\n')
         return out
 
+    # ---------------------------------------------------------------- the README's CI tables
+
+    def given(self, file: str, workflow: str, name: str) -> str:
+        """An input of a ladder stub: the caller's value where its manifest sets one, else the workflow's default."""
+        for line in self.ladders.get(file, {}).get("with", "").splitlines():
+            key, _, value = line.partition(":")
+            if key.strip() == name:
+                return value.strip().strip('"')
+        text = (self.cpp_ci / ".github/workflows" / workflow).read_text(encoding="utf-8")
+        match = re.search(rf"^      {name}:\n(?:        .*\n)*?        default: (.*)$", text, re.M)
+        if not match:
+            raise ManifestError(f"{workflow} declares no default for {name}")
+        return match.group(1).strip().strip('"')
+
+    def badge(self, file: str) -> str:
+        url = f"https://github.com/{self.readme_spec['repository']}/actions/workflows/{urllib.parse.quote(file + '.yml')}"
+        return f"[![{LADDERS[file][0]}]({url}/badge.svg)]({url})"
+
+    @staticmethod
+    def table(head: list[str], rows: list[list[str]]) -> str:
+        lines = [head, [":" + "-" * (len(cell) - 1) for cell in head]] + rows
+        return "".join("| " + " | ".join(line) + " |\n" for line in lines)
+
+    def toolchain_cell(self, file: str, entry: dict | None, rung: str) -> str:
+        if entry is None:
+            return "—"
+        label = entry["label"]
+        if file == "clang":
+            return f"{label} (libstdc++ {entry['gcc_version']}{'-SVN' if entry['gcc_trunk'] == 'true' else ''})"
+        if file == "apple-clang":
+            return f"{entry['compiler']} ({label})"
+        if file == "clang-cl":
+            return f"{entry['clang_cl']} (VS {label})"
+        if file == "msvc" and rung == "stable" and "msvc_floor" in self.readme_spec:
+            return f"{label} ({self.readme_spec['msvc_floor']}+)"
+        return label
+
+    def target_rows(self) -> list[list[str]]:
+        ndk = self.given("android", "android-ndk.yml", "ndk_version")
+        apis = self.given("android", "android-ndk.yml", "api_levels").replace(",", ", ")
+        releases = [release.strip() for release in self.given("ios", "ios.yml", "ios_versions").split(",")]
+        legs = dict(re.findall(r'"(\d+)": \{"runner": "[^"]+", "xcode": "Xcode_([^"]+)"', (self.cpp_ci / ".github/workflows/ios.yml").read_text(encoding="utf-8")))
+        if not set(releases) <= legs.keys():
+            raise ManifestError(f"{MANIFEST}: [ladders.ios] names an iOS release ios.yml has no leg for")
+        return [
+            ["s390x", "GCC", "libstdc++", self.given("s390x", "s390x.yml", "gcc_version"), "`qemu-s390x`", self.badge("s390x")],
+            ["WebAssembly", "Emscripten", "libc++", self.given("emscripten", "emscripten.yml", "emsdk_version"), "node", self.badge("emscripten")],
+            ["Android", "Clang", "libc++", f"NDK {ndk}", f"API {apis}, under `qemu-aarch64`", self.badge("android")],
+            ["iOS", "Apple Clang", "libc++", "Xcode " + ", ".join(legs[release] for release in releases), f"iOS {', '.join(releases)}, in the Simulator", self.badge("ios")],
+        ]
+
+    def readme_tables(self) -> str:
+        toolchains = json.loads((self.cpp_ci / ".github/actions/toolchain/toolchains.json").read_text(encoding="utf-8"))
+        rows = [[platform, compiler, library] + [self.toolchain_cell(file, toolchains[family].get(rung), rung) for rung in RUNGS] + [self.badge(file)]
+                for platform, compiler, library, family, file in TOOLCHAIN_ROWS]
+        out = self.table(["Platform", "Compiler", "Standard Library", "Stable", "Qualification", "Development", "Status"], rows)
+        out += "\nBeyond the three rungs, each of these targets builds with one toolchain release and runs the tests where the target runs:\n\n"
+        out += self.table(["Target", "Compiler", "Standard Library", "Release", "Tests run under", "Status"], self.target_rows())
+        return out
+
+    def readme(self, current: str) -> str:
+        """The README with its CI tables rendered between the two markers, which the caller places."""
+        if current.count(README_BEGIN) != 1 or current.count(README_END) != 1 or current.index(README_BEGIN) > current.index(README_END):
+            raise ManifestError(f"{README} needs one line {README_BEGIN} and, after it, one line {README_END}, for {MANIFEST}'s [readme]")
+        before, rest = current.split(README_BEGIN, 1)
+        after = rest.split(README_END, 1)[1]
+        return f"{before}{README_BEGIN}\n\n{self.readme_tables()}\n{README_END}{after}"
+
     def scripts(self) -> dict[str, str]:
         return {"tools/cpp-ci.sh": self.cpp_ci_sh(), "tools/setup-toolchain.sh": self.setup_toolchain_sh(),
                 "tools/ci-local.sh": self.ci_local_sh()}
@@ -522,6 +614,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {error}", file=sys.stderr)
         return 1
     files = {f".github/workflows/{name}": text for name, text in rendered.items()} | renderer.scripts()
+    if renderer.readme_spec:
+        readme = args.root / README
+        try:
+            files[README] = renderer.readme(readme.read_text(encoding="utf-8") if readme.is_file() else "")
+        except ManifestError as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 1
     if args.write:
         for name, text in files.items():
             path = args.root / name

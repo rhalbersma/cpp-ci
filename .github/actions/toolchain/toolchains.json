@@ -49,12 +49,14 @@
     "stable": {
       "label": "Xcode 16.4",
       "os": "macos-15",
-      "developer_dir": "/Applications/Xcode_16.4.app/Contents/Developer"
+      "developer_dir": "/Applications/Xcode_16.4.app/Contents/Developer",
+      "compiler": "17.0.0"
     },
     "qualification": {
       "label": "Xcode 26.6",
       "os": "macos-26",
-      "developer_dir": "/Applications/Xcode_26.6.app/Contents/Developer"
+      "developer_dir": "/Applications/Xcode_26.6.app/Contents/Developer",
+      "compiler": "21.0.0"
     }
   },
   "msvc": {
@@ -63,19 +65,22 @@
       "os": "windows-2022",
       "generator": "Visual Studio 17 2022",
       "preview_channel": "false",
-      "test_suite": "vs-2022-17.14"
+      "test_suite": "vs-2022-17.14",
+      "clang_cl": "19.1.5"
     },
     "qualification": {
       "label": "2026",
       "os": "windows-2025",
       "generator": "Visual Studio 18 2026",
-      "preview_channel": "false"
+      "preview_channel": "false",
+      "clang_cl": "20.1.8"
     },
     "development": {
       "label": "2026-Preview",
       "os": "windows-2025",
       "generator": "Visual Studio 18 2026",
-      "preview_channel": "true"
+      "preview_channel": "true",
+      "clang_cl": "20.1.8"
     }
   },
   "mingw": {

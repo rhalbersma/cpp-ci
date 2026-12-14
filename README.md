@@ -277,6 +277,18 @@ the manifest's `[setup]` requirements and Boost libraries, and
 which adds to the legs it reads from the stubs, the audit's among them, the legs
 a manifest names under `[local]`.
 
+A manifest with a `[readme]` table has its README's CI tables rendered too,
+between two marker lines the caller places in `README.md`, and the audit fails
+on a README whose tables differ. The first table holds the ladders, a row per
+toolchain, its rungs from [`toolchains.json`](.github/actions/toolchain/toolchains.json):
+GCC, then MinGW, its Windows port; Clang on libstdc++ and on libc++; Apple
+Clang, then Clang-CL; and MSVC. The second holds the targets that build with
+one release rather than three rungs, s390x, WebAssembly, Android and iOS, each
+release that workflow's default or the caller's own input. Both rows end in
+the stub's badge, so the tables say what CI runs and how it last went.
+`repository` names the caller for its badges, and `msvc_floor` marks the
+oldest MSVC 2022 the caller supports in the stable cell.
+
 ## Workflows
 
 Twenty-one workflows, and the ten that compile and run the caller's test suite
