@@ -875,7 +875,8 @@ machine what the workflows build and check with, at the versions this
 repository pins, read from where the workflows read them: GCC and Clang at
 every rung of [`toolchains.json`](.github/actions/toolchain/toolchains.json),
 with GCC's development rung as the trunk snapshot; clang-tidy for each Clang;
-clang-format and libc++ at the stable rung; the stable GCC's 32-bit multilib;
+clang-format, LLVM's FileCheck and libc++ at the stable rung; the stable GCC's 32-bit multilib;
+CMake from Kitware's apt archive, since Ubuntu's is older than 3.30;
 gcovr from `install-gcovr`'s hash-pinned requirements; actionlint at the
 release the actionlint workflow builds; and vcpkg at the commit `vcpkg-setup`
 checks out. A caller runs it from a checkout of this repository at the commit
@@ -884,7 +885,7 @@ its own workflows pin, so a local build and CI cannot disagree about versions:
 ```sh
 tools/setup-toolchain.sh                                   # every rung
 tools/setup-toolchain.sh --stable                          # the stable rungs alone, without actionlint and vcpkg
-tools/setup-toolchain.sh --requirements tools/cmake-requirements.txt
+tools/setup-toolchain.sh --requirements tools/mkdocs-requirements.txt
 tools/setup-toolchain.sh --stable --boost hash2,test,unordered  # and Boost's libraries
 ```
 
@@ -892,7 +893,7 @@ tools/setup-toolchain.sh --stable --boost hash2,test,unordered  # and Boost's li
 caller's codegen or benchmark job does: it leaves out actionlint and vcpkg,
 which such a job never runs, and with them two GitHub downloads that fail
 whenever GitHub's release assets do. `--requirements` adds a caller's own
-hash-pinned requirements, such as the CMake its workflows pin. A second run installs nothing. libc++ stays at the
+hash-pinned requirements, such as the mkdocs its workflows pin. A second run installs nothing. libc++ stays at the
 stable rung, since apt's libc++ packages exclude one another and CI gives each
 libc++ leg a runner of its own. Apt sources are written as files rather than
 through `add-apt-repository`, which needs the system Python's `apt_pkg`.
