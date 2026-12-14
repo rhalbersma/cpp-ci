@@ -13,8 +13,8 @@
 # Installed, each read from where the workflows read it:
 #
 #   GCC and Clang at every rung of .github/actions/toolchain/toolchains.json, GCC's development rung as the trunk
-#   snapshot under g++-N; clang-tidy for each Clang; clang-format and libc++ at the stable rung alone; and the stable
-#   GCC's 32-bit multilib, for i686 legs;
+#   snapshot under g++-N; clang-tidy for each Clang; clang-format, LLVM's FileCheck and libc++ at the stable rung alone;
+#   and the stable GCC's 32-bit multilib, for i686 legs;
 #   CMake, from Kitware's apt archive, since the release's is older than the 3.30 the callers require;
 #   gcovr, from .github/actions/install-gcovr/requirements.txt, pinned by hash;
 #   actionlint, at the release the actionlint workflow builds, checked against that release's checksums, outside
@@ -26,7 +26,7 @@
 # --stable installs the stable rungs' GCC and Clang alone, with gcovr and the requirements files: what a job that builds
 # on that rung needs, without actionlint and vcpkg, which it never runs and which would only add GitHub downloads that
 # can fail. --requirements installs a caller's own
-# hash-pinned requirements file into ~/.local, such as the FileCheck its workflows pin; it repeats.
+# hash-pinned requirements file into ~/.local, such as the z3 or mkdocs its workflows pin; it repeats.
 # --boost names Boost libraries, by the names Boost's CMake build takes, such as hash2,test,unordered; it repeats,
 # and every library named is built by the stable GCC into BOOST_PREFIX, else /usr/local. Outside --stable, where the
 # stable GCC's multilib is installed, the same libraries are built again at -m32 into <prefix>/i686. This is for a
@@ -153,7 +153,7 @@ for legacy in /etc/apt/sources.list.d/llvm.list /etc/apt/sources.list.d/ubuntu-t
         fi
 done
 
-packages=(cmake "clang-format-${clang_stable}" "libc++-${clang_stable}-dev" "libc++abi-${clang_stable}-dev")
+packages=(cmake "clang-format-${clang_stable}" "llvm-${clang_stable}-tools" "libc++-${clang_stable}-dev" "libc++abi-${clang_stable}-dev")
 for version in "${gcc_versions[@]}"; do
         packages+=("g++-${version}")
 done
