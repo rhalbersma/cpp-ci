@@ -8,7 +8,7 @@
 
 The workflows call cpp-ci's at one commit, and its toolchain action resolves each rung from toolchains.json there.
 Each row of the README's table names a toolchain family and, per rung, the release on it, or a dash for a rung the
-family does not fill. Emscripten's row is left out: its version is an input of its own workflow, not a rung.
+family does not fill. The targets' table is left out: each target's release is an input of its own workflow, not a rung.
 
     check_readme_matrix.py <toolchains.json>, from the root of the repository whose README it reads
 """

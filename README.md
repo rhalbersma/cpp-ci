@@ -269,6 +269,14 @@ on a comment past 120 columns. A repin is then one line of the manifest and a
 re-render, and two callers' stubs differ only where their manifests say so.
 The docstring of `stubs.py` lists the keys.
 
+Two ladders run only when the canary dispatches them: Apple Clang and iOS,
+whose runners come from GitHub's shared macOS arm64 pool, which cancels a
+queued job it cannot place before any step runs. Their stubs carry no
+`pull_request` trigger, no `changes` job and no `all` gate, so a caller
+requires neither check and no pull request waits on a macOS runner; the weekly
+canary builds every rung of both on `main`, and its report tells a job no
+runner picked up from one that failed.
+
 The three scripts a caller runs locally render from the same manifest, so they
 are the same in every caller too: `tools/cpp-ci.sh` checks out this repository
 at the pin, `tools/setup-toolchain.sh` installs CI's toolchain through it with
@@ -276,6 +284,18 @@ the manifest's `[setup]` requirements and Boost libraries, and
 `tools/ci-local.sh` hands its arguments to [`tools/ci_local.py`](tools/ci_local.py),
 which adds to the legs it reads from the stubs, the audit's among them, the legs
 a manifest names under `[local]`.
+
+A manifest with a `[readme]` table has its README's CI tables rendered too,
+between two marker lines the caller places in `README.md`, and the audit fails
+on a README whose tables differ. The first table holds the ladders, a row per
+toolchain, its rungs from [`toolchains.json`](.github/actions/toolchain/toolchains.json):
+GCC, then MinGW, its Windows port; Clang on libstdc++ and on libc++; Apple
+Clang, then Clang-CL; and MSVC. The second holds the targets that build with
+one release rather than three rungs, s390x, WebAssembly, Android and iOS, each
+release that workflow's default or the caller's own input. Both rows end in
+the stub's badge, so the tables say what CI runs and how it last went.
+`repository` names the caller for its badges, and `msvc_floor` marks the
+oldest MSVC 2022 the caller supports in the stable cell.
 
 ## Workflows
 
