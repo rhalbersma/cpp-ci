@@ -117,6 +117,16 @@ class Render(unittest.TestCase):
         self.assertIn("# The caller's own reason for the 32-bit leg.", gcc)
         self.assertIn("-DDEMO_BUILD_STD_TEST_SUITES=ON", gcc)
 
+    def test_the_macos_ladders_run_only_when_the_canary_dispatches_them(self):
+        for name in stubs.CANARY_ONLY:
+            text = self.rendered[f"{name}.yml"]
+            self.assertNotIn("pull_request", text, name)
+            self.assertNotIn("changes", text, name)
+            self.assertNotIn(" / all", text, name)
+            self.assertIn("  workflow_dispatch:\n", text, name)
+            self.assertNotIn("reduce_on_pr", text, name)
+        self.assertIn("pull_request", self.rendered["gcc.yml"])
+
     def test_shared_inputs_reach_the_ladders_but_not_the_checks_that_take_no_dependencies(self):
         self.assertIn("vcpkg_features: test", self.rendered["gcc.yml"])
         self.assertIn("vcpkg_features: test", self.rendered["codeql.yml"])

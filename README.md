@@ -269,6 +269,14 @@ on a comment past 120 columns. A repin is then one line of the manifest and a
 re-render, and two callers' stubs differ only where their manifests say so.
 The docstring of `stubs.py` lists the keys.
 
+Two ladders run only when the canary dispatches them: Apple Clang and iOS,
+whose runners come from GitHub's shared macOS arm64 pool, which cancels a
+queued job it cannot place before any step runs. Their stubs carry no
+`pull_request` trigger, no `changes` job and no `all` gate, so a caller
+requires neither check and no pull request waits on a macOS runner; the weekly
+canary builds every rung of both on `main`, and its report tells a job no
+runner picked up from one that failed.
+
 The three scripts a caller runs locally render from the same manifest, so they
 are the same in every caller too: `tools/cpp-ci.sh` checks out this repository
 at the pin, `tools/setup-toolchain.sh` installs CI's toolchain through it with

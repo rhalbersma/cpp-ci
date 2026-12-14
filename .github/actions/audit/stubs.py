@@ -85,6 +85,10 @@ LADDERS = {
     "s390x": ("s390x", "s390x", "s390x.yml", ""),
 }
 
+# The ladders on GitHub's macOS arm64 runners, whose shared pool cancels queued jobs it cannot place: the weekly canary
+# dispatches them on main, and no pull request waits on them.
+CANARY_ONLY = ("apple-clang", "ios")
+
 # The analyses gated like a ladder: they build the tree, so a change no ladder builds skips them too.
 ANALYSES = {
     "sanitizers": ("Sanitizers", "sanitizers", "sanitizers.yml"),
@@ -240,6 +244,8 @@ class Renderer:
     def gated(self, file: str, title: str, gate: str, workflow: str, concurrency: str, ladder_comment: str, ladder_with: list[str], legs: list[tuple[str, str, str]], reduce: bool) -> str:
         out = self.header(title)
         out += f"\npermissions:\n  contents: read\n\nconcurrency:\n  group: ${{{{ {concurrency} }}}}-${{{{ github.ref }}}}\n  cancel-in-progress: true\n\n"
+        if file in CANARY_ONLY:
+            return out + self.canary_only(gate, workflow, ladder_comment, ladder_with, legs)
         out += "on:\n  pull_request:\n    branches: [ main ]\n  # The canary dispatches this weekly on main, the run its README badge shows.\n  workflow_dispatch:\n\n"
         out += "jobs:\n"
         out += comment("Whether this pull request changes anything a ladder builds.", 2)
@@ -258,6 +264,18 @@ class Renderer:
                 "    steps:\n      - name: Every leg succeeded, or none was needed\n        env:\n"
                 "          BUILD: ${{ needs.changes.outputs.build }}\n          RESULTS: ${{ join(needs.*.result, ' ') }}\n"
                 "        run: test \"${BUILD}\" = false || test -z \"$(printf '%s\\n' ${RESULTS} | grep -vx success)\"\n")
+        return out
+
+    def canary_only(self, gate: str, workflow: str, ladder_comment: str, ladder_with: list[str], legs: list[tuple[str, str, str]]) -> str:
+        """The triggers and jobs of a ladder no pull request runs: no changes job to consult, and no gate to require."""
+        out = "on:\n  # The weekly canary dispatches this on main; GitHub's macOS arm64 runners are too scarce for pull requests.\n  workflow_dispatch:\n\n"
+        out += "jobs:\n" + comment(ladder_comment, 2)
+        out += f"  {gate}_ladder:\n    uses: {self.cpp_ci_uses('workflows', workflow)}\n"
+        out += self.with_block(workflow, *ladder_with)
+        for job, text, inputs in legs:
+            out += "\n" + comment(text, 2)
+            out += f"  {job}:\n    uses: {self.cpp_ci_uses('workflows', workflow)}\n"
+            out += self.with_block(workflow, inputs)
         return out
 
     def ladder(self, file: str) -> str:
@@ -279,7 +297,7 @@ class Renderer:
             if not isinstance(extra.get("comment"), str) or not isinstance(extra.get("with"), str):
                 raise ManifestError(f"{MANIFEST}: [ladders.{file}.extra.{job}] needs comment and with")
             legs.append((job, extra["comment"], extra["with"]))
-        reduce = "reduce_on_pr" in self.declared_inputs(workflow) and file not in ("emscripten", "android", "ios", "s390x")
+        reduce = "reduce_on_pr" in self.declared_inputs(workflow) and file not in ("emscripten", "android", "ios", "s390x", *CANARY_ONLY)
         text = "Every rung the shared workflow resolves." + (" A pull request builds only the floor and ceiling rungs, in Debug; the weekly canary builds every rung and build type on main." if reduce else "")
         return self.gated(file, title, gate, workflow, "github.workflow_ref", spec.get("comment", text), [fixed, spec.get("with", "")], legs, reduce)
 
