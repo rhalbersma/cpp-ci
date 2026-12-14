@@ -1,0 +1,30 @@
+#          Copyright Rein Halbersma 2026.
+# Distributed under the Boost Software License, Version 1.0.
+#    (See accompanying file LICENSE_1_0.txt or copy at
+#          http://www.boost.org/LICENSE_1_0.txt)
+
+name: README matrix
+description: >
+  Check that the README's CI matrix, in the caller's checkout, names the rungs
+  cpp-ci's toolchain table puts the ladders on: at the commit serving this
+  action, which is what the caller's CI runs, and at cpp-ci's main, which is
+  what a repin would run. The check lives in check_readme_matrix.py beside this
+  action, which a developer can run as well.
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -uo pipefail
+        status=0
+        echo "== cpp-ci at the pinned commit"
+        python3 -I "$GITHUB_ACTION_PATH/check_readme_matrix.py" "$GITHUB_ACTION_PATH/../toolchain/toolchains.json" || status=1
+        table="${RUNNER_TEMP}/toolchains-main.json"
+        if curl -fsSL --retry 3 https://raw.githubusercontent.com/rhalbersma/cpp-ci/main/.github/actions/toolchain/toolchains.json -o "${table}"; then
+          echo "== cpp-ci at main"
+          python3 -I "$GITHUB_ACTION_PATH/check_readme_matrix.py" "${table}" || status=1
+        else
+          status=1
+        fi
+        exit "${status}"

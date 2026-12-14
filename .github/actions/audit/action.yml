@@ -1,0 +1,40 @@
+#          Copyright Rein Halbersma 2026.
+# Distributed under the Boost Software License, Version 1.0.
+#    (See accompanying file LICENSE_1_0.txt or copy at
+#          http://www.boost.org/LICENSE_1_0.txt)
+
+name: Audit
+description: >
+  Check what no compiler checks, in the caller's checkout: that its workflow
+  stubs are what its .github/cpp-ci.toml renders and that every workflow is
+  either rendered or declared its own (stubs.py), that every name an
+  include's trailing comment lists is used (include_comments.py), that every
+  ranges:: names whose ranges it means (qualified_ranges.py), and that the
+  headers are layered (the layering action's layering.py), after a check of
+  the caller's own where run gives one. audit.sh runs them all, here and in
+  cpp-ci's ci_local.py, so a developer runs the same ones before pushing.
+  Every check runs, and the action fails if any did. Expects Python 3.11 or
+  later, for tomllib, as the Ubuntu runner images carry.
+
+inputs:
+  run:
+    description: >
+      A check of the caller's own, as a shell command run first in the
+      caller's checkout, such as python3 -I tools/audit.py; empty for none.
+    required: false
+    default: ""
+  layering:
+    description: >
+      The layering check's TOML configuration, relative to the caller's
+      checkout; layering.py's docstring gives the keys.
+    required: false
+    default: tools/layering.toml
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        RUN: ${{ inputs.run }}
+        LAYERING: ${{ inputs.layering }}
+      run: bash "$GITHUB_ACTION_PATH/audit.sh"

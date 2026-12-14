@@ -490,6 +490,44 @@ class SystemConsumption(Fixture):
         self.assertIn("against /usr/local", self.leg("consumption").what)
 
 
+class Manifest(Fixture):
+    """A caller keeping .github/cpp-ci.toml, with an Audit and a Pages stub and two legs of its own."""
+
+    workflows = WORKFLOWS | {
+        "audit.yml": "name: Audit\non: push\njobs:\n  audit:\n    runs-on: ubuntu-24.04\n    steps:\n"
+                     f"      - uses: rhalbersma/cpp-ci/.github/actions/audit@{PIN}\n",
+        "pages.yml": stub({"pages": ("pages", {"requirements": "doc/requirements.txt"})}),
+    }
+
+    def rediscover(self, text):
+        (self.caller / ".github/cpp-ci.toml").write_text(text)
+        self.legs = ci_local.discover(self.ctx)
+
+    def test_the_audit_and_the_site_run_after_format(self):
+        self.rediscover('[audit]\nrun = "python3 -I tools/audit.py"\n')
+        self.assertEqual(self.runnable()[:4], ["actionlint", "format", "audit", "site"])
+        audit = self.leg("audit").steps[0]
+        self.assertEqual(audit.argv[-1], str(ci_local.CPP_CI / ".github/actions/audit/audit.sh"))
+        self.assertEqual(audit.env, {"RUN": "python3 -I tools/audit.py", "LAYERING": "tools/layering.toml"})
+        self.assertEqual(self.leg("site").steps[0].env["REQUIREMENTS"], "doc/requirements.txt")
+
+    def test_own_legs_run_among_the_checks_or_after_the_stable_suites(self):
+        self.rediscover('[local.draft]\nrun = "true"\n\n[local.codegen]\nrun = "ctest"\nafter = "stable"\n')
+        names = self.runnable()
+        self.assertEqual(names[:5], ["actionlint", "format", "audit", "site", "draft"])
+        self.assertEqual(names[names.index("clang-libcxx-22") + 1], "codegen")
+        self.assertEqual(self.leg("codegen").steps[0].env, {"OUT": str(self.out / "codegen")})
+
+    def test_an_own_leg_without_run_is_an_error(self):
+        with self.assertRaises(SystemExit):
+            self.rediscover('[local.draft]\nafter = "format"\n')
+
+    def test_quick_is_the_checks_and_the_stable_main_ladders(self):
+        self.rediscover('[local.draft]\nrun = "true"\n')
+        self.assertEqual([leg.name for leg in ci_local.quick(self.legs)],
+                         ["actionlint", "format", "audit", "gcc-15", "clang-22", "clang-tidy-22"])
+
+
 class DepsMode(unittest.TestCase):
     def test_vcpkg_by_default(self):
         self.assertEqual(ci_local.deps_mode(None, {}), "vcpkg")

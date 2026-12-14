@@ -158,6 +158,24 @@ jobs:
       - name: Run the layering check's unit tests
         run: python3 -I .github/actions/layering/test_layering.py -v
 
+  # stubs.py on a fixture manifest: what renders, that every call names a workflow or action here with inputs it
+  # declares, that each rendered stub parses with its gate needing every leg, and the check's verdicts on a tree.
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install PyYAML at its pin
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r .github/scripts/requirements.txt
+
+      - name: Run the stub renderer's unit tests
+        run: '"$RUNNER_TEMP/venv/bin/python3" -I .github/actions/audit/test_stubs.py -v'
+
   # The canary report's reading of runs, jobs and logs and its keeping of the
   # issue, on a recorded API; then the action itself, read-only, over this
   # repository's own runs of this workflow, as a caller's canary runs it.
@@ -484,7 +502,7 @@ jobs:
     # nothing about what it gates. This is a display name chosen to match
     # them, not a reusable-workflow path.
     name: self-check / all
-    needs: [ actionlint, codeql, install-gcc, setup-toolchain, std-test-suite, layering, ci-local, sanitizer-legs, gcovr, coverage, config-drift, compile-budget, compile-budget-workflow, compile-budget-dependencies ]
+    needs: [ actionlint, codeql, install-gcc, setup-toolchain, std-test-suite, layering, audit, ci-local, sanitizer-legs, gcovr, coverage, config-drift, compile-budget, compile-budget-workflow, compile-budget-dependencies ]
     # Not always(): that runs on cancellation too, so a push superseding an
     # in-flight run leaves this red on the head it just replaced. !cancelled()
     # still runs when a leg fails, which is the whole job.
@@ -499,6 +517,7 @@ jobs:
           SETUP_TOOLCHAIN: ${{ needs.setup-toolchain.result }}
           STD_TEST_SUITE: ${{ needs.std-test-suite.result }}
           LAYERING: ${{ needs.layering.result }}
+          AUDIT: ${{ needs.audit.result }}
           CI_LOCAL: ${{ needs.ci-local.result }}
           SANITIZER_LEGS: ${{ needs.sanitizer-legs.result }}
           GCOVR: ${{ needs.gcovr.result }}
@@ -515,6 +534,7 @@ jobs:
           echo "setup-toolchain: $SETUP_TOOLCHAIN"
           echo "std-test-suite: $STD_TEST_SUITE"
           echo "layering: $LAYERING"
+          echo "audit: $AUDIT"
           echo "ci-local: $CI_LOCAL"
           echo "sanitizer-legs: $SANITIZER_LEGS"
           echo "gcovr: $GCOVR"
@@ -531,6 +551,7 @@ jobs:
           test "$SETUP_TOOLCHAIN" = success
           test "$STD_TEST_SUITE" = success
           test "$LAYERING" = success
+          test "$AUDIT" = success
           test "$CI_LOCAL" = success
           test "$SANITIZER_LEGS" = success
           test "$GCOVR" = success

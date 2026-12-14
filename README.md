@@ -240,9 +240,46 @@ debug options are `/Zi`-style, and neither does `consumption.yml`, which builds
 no Debug configuration. Both are passed ahead of `cmake_args`, so a `-D` there
 still wins.
 
+## Rendered stubs
+
+A family of callers that means to share its CI can let this repository write
+the stubs. The caller keeps one manifest, `.github/cpp-ci.toml`, and
+`.github/actions/audit/stubs.py` renders every stub from it at the commit the
+manifest pins:
+
+```sh
+python3 -I "$(tools/cpp-ci.sh)/.github/actions/audit/stubs.py" --write
+```
+
+| Lives in the manifest | Lives in `stubs.py` |
+| :-------------------- | :------------------ |
+| the CMake option prefix, the copyright years | triggers, concurrency and permissions, per workflow |
+| the cpp-ci pin and its release | the `changes` job, and the list of paths no ladder builds |
+| the weekly schedule of each scheduled workflow | each ladder's `all` gate, needing every leg it runs |
+| inputs every ladder takes alike, such as `vcpkg_features` | the standard legs: `i686`, `hardened`, `bmi2`, `x86`, `std_test_suites` |
+| which standard legs a ladder runs, and legs of the caller's own | the canary's list of what it dispatches |
+| a job's inputs, as YAML with their comments | the pins of third-party actions, which are this repository's own |
+| the workflows the caller writes itself, under `[own]` | the audit, claims, pages and trunk test-suite workflows |
+
+The `audit.yml` workflow, called so that its check reads `audit / audit` as
+every other required check reads caller and callee, runs `stubs.py` without
+`--write` on every pull request and fails on a stub that differs from what renders, on a workflow neither rendered
+nor listed under `[own]`, on an input the called workflow does not declare and
+on a comment past 120 columns. A repin is then one line of the manifest and a
+re-render, and two callers' stubs differ only where their manifests say so.
+The docstring of `stubs.py` lists the keys.
+
+The three scripts a caller runs locally render from the same manifest, so they
+are the same in every caller too: `tools/cpp-ci.sh` checks out this repository
+at the pin, `tools/setup-toolchain.sh` installs CI's toolchain through it with
+the manifest's `[setup]` requirements and Boost libraries, and
+`tools/ci-local.sh` hands its arguments to [`tools/ci_local.py`](tools/ci_local.py),
+which adds to the legs it reads from the stubs the audit, which runs the same
+`audit.sh` the action does, and the legs a manifest names under `[local]`.
+
 ## Workflows
 
-Nineteen workflows, and the ten that compile and run the caller's test suite
+Twenty-one workflows, and the ten that compile and run the caller's test suite
 are the ones that say most; this table sorts all of them by what each does with
 that suite.
 
@@ -252,7 +289,7 @@ that suite.
 | Configured and built, not run | `codeql.yml` (its per-header units only), `msvc-analyze.yml` |
 | Configured off; a consumer built instead | `consumption.yml` |
 | Configured for a compile database only | `clang-tidy.yml` |
-| Not configured at all | `clang-format.yml`, `actionlint.yml`, `scorecard.yml`, `compile-budget.yml` |
+| Not configured at all | `clang-format.yml`, `actionlint.yml`, `scorecard.yml`, `compile-budget.yml`, `pages.yml` (an MkDocs site, built strict and deployed from main), `audit.yml` (the audit action's `audit.sh`, from cpp-ci at the caller's pin) |
 
 `Gate`, in the tables below, is the check name to tick under branch
 protection, with `<job>` standing for the caller's own job id: a stub whose job
@@ -912,6 +949,7 @@ stubs pin, with Python 3.11 or later and PyYAML:
 ```sh
 tools/ci_local.py --caller ../xstd-ints --list          # the legs, in run order, and the skipped ones
 tools/ci_local.py --caller ../xstd-ints                 # every leg, stopping at the first failure
+tools/ci_local.py --caller ../xstd-ints --quick         # before a commit: the checks and the stable main ladders
 tools/ci_local.py --caller ../xstd-ints --stable        # the stable tier's legs and the tier-free ones
 tools/ci_local.py --caller ../xstd-ints 'gcc-*' format  # the legs named or matched, in the order given
 tools/ci_local.py --caller ../xstd-ints --keep-going    # every leg, whatever fails
@@ -1003,6 +1041,8 @@ caller rather than this repository.
 | `gcovr` | The coverage gate's gcovr run and its exclusions, the one script CI and a local run share |
 | `sanitizer-legs` | The sanitizer ladder's legs, crossed with the compiler rungs each runs on, the one table CI and a local run share |
 | `layering` | The header layering check over a caller's folders, read from the `#include` lines, the one script CI and a local run share |
+| `audit` | What no compiler checks, through its `audit.sh`: a check of the caller's own given as `run`, the [rendered stubs](#rendered-stubs), the names each include's trailing comment lists, every `ranges::` qualified, and the layering |
+| `readme-matrix` | The caller's README CI matrix against the toolchain table, at the pinned commit and at main |
 | `config-drift` | A report of where a group of repositories disagree on the files they share, and which commit of this repository each pins |
 | `canary-report` | How the nightly workflows a canary dispatches last ended, and one issue kept open while any of them fails |
 | `compile-budget` | What each header costs to include on its own under Clang, and a gate on its growth against a base tree |
