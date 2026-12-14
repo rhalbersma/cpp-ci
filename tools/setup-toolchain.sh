@@ -300,6 +300,12 @@ boost=""
 if [ "${#boost_libraries[@]}" -gt 0 ]; then
         cmake="${local_bin}/cmake"
         [ -x "${cmake}" ] || cmake=cmake
+        # pip's cmake is a Python launcher that finds its package under the caller's HOME, which sudo replaces, so the
+        # build runs the binary it launches: CMAKE_COMMAND, as a script run through the launcher reports it.
+        cmake_command="$(mktemp)"
+        echo 'message("${CMAKE_COMMAND}")' > "${cmake_command}"
+        cmake="$("${cmake}" -P "${cmake_command}" 2>&1)"
+        rm -f "${cmake_command}"
         for target in "${boost_targets[@]}"; do
                 prefix="${target%%:*}"
                 flags="${target#*:}"
