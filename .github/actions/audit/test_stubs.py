@@ -145,6 +145,12 @@ class Render(unittest.TestCase):
         self.assertIn("fuzz.yml", canary)
         self.assertNotIn("codeql.yml c", canary)
 
+    def test_a_canary_run_by_hand_dispatches_or_reports_never_both(self):
+        canary = self.rendered["canary.yml"]
+        self.assertIn("options: [ dispatch, report ]\n        default: dispatch", canary)
+        self.assertIn("if: github.event.schedule == '11 2 * * 3' || inputs.phase == 'dispatch'", canary)
+        self.assertIn("if: github.event.schedule == '11 8 * * 3' || inputs.phase == 'report'", canary)
+
 
 class Errors(unittest.TestCase):
     def fails(self, text, message):

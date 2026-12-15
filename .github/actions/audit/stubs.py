@@ -415,15 +415,17 @@ class Renderer:
         names = textwrap.wrap(" ".join(self.canary_workflows()), WIDTH - 4, break_long_words=False, break_on_hyphens=False)
         out = self.header("Toolchain Canary") + "\npermissions: {}\n\nconcurrency:\n  group: ${{ github.workflow }}-${{ github.ref }}\n  cancel-in-progress: true\n\n"
         out += comment("Weekly: the first schedule dispatches, and the second reads back six hours later, by when the longest leg has finished.", 0)
-        out += f"on:\n  schedule:\n    - cron: '{dispatch}'\n    - cron: '{report}'\n  workflow_dispatch:\n\n"
+        out += f"on:\n  schedule:\n    - cron: '{dispatch}'\n    - cron: '{report}'\n"
+        out += comment("By hand, one phase at a time: a report run beside its dispatch would read the runs before it.", 2)
+        out += "  workflow_dispatch:\n    inputs:\n      phase:\n        type: choice\n        options: [ dispatch, report ]\n        default: dispatch\n\n"
         out += comment("The workflows the dispatch job starts and the report job reads back; codeql.yml and coverage.yml run on schedules of their own.", 0)
         out += "env:\n  WORKFLOWS: >-\n" + "".join(f"    {line}\n" for line in names) + "\njobs:\n"
         out += comment("Dispatched rather than called: a dispatched run is the workflow's own run on main, which its README badge shows. Weekly, as the one run of every rung and build type: a pull request builds each ladder's floor and ceiling in Debug alone.", 2)
-        out += f"  dispatch:\n    if: github.event.schedule != '{report}'\n    runs-on: ubuntu-24.04\n    permissions:\n      actions: write\n    steps:\n"
+        out += f"  dispatch:\n    if: github.event.schedule == '{dispatch}' || inputs.phase == 'dispatch'\n    runs-on: ubuntu-24.04\n    permissions:\n      actions: write\n    steps:\n"
         out += "      - name: Dispatch every workflow the canary covers\n        env:\n          GH_TOKEN: ${{ github.token }}\n          REPO: ${{ github.repository }}\n          REF: ${{ github.ref_name }}\n"
         out += "        run: |\n          set -euo pipefail\n          for workflow in $WORKFLOWS; do\n            gh workflow run \"$workflow\" --repo \"$REPO\" --ref \"$REF\"\n          done\n\n"
         out += comment("How the dispatched runs last ended, kept in one issue labelled canary while any of them fails.", 2)
-        out += f"  report:\n    if: github.event.schedule != '{dispatch}'\n    runs-on: ubuntu-24.04\n    permissions:\n      actions: read\n      issues: write\n    steps:\n"
+        out += f"  report:\n    if: github.event.schedule == '{report}' || inputs.phase == 'report'\n    runs-on: ubuntu-24.04\n    permissions:\n      actions: read\n      issues: write\n    steps:\n"
         out += f"      - uses: {self.cpp_ci_uses('actions', 'canary-report')}\n        with:\n          workflows: ${{{{ env.WORKFLOWS }}}}\n"
         return out
 
