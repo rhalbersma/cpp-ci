@@ -1108,7 +1108,9 @@ the job that dispatches the nightly workflows. A dispatch returns as soon as
 the run is queued, so without it nothing reads how the runs end, and a leg
 that fails every night is only a red badge. The report reads the latest
 completed run of each workflow on the canary's branch, the previous night's
-by the time the canary fires again. It sorts each red job into one of two
+by the time the canary fires again. Run by hand, the canary takes a `phase`,
+`dispatch` or `report`, and runs that job alone: a report beside its dispatch
+would read the runs before it. It sorts each red job into one of two
 kinds. A failure is reported with its first failing step and the first error
 line of its log, so a package install that broke reads differently from a
 compiler error. A job that no runner picked up, cancelled with no runner and
