@@ -109,7 +109,7 @@ jobs:
       legs: ${{ steps.ladder.outputs.matrix }}
     steps:
       - id: ladder
-        uses: rhalbersma/cpp-ci/.github/actions/toolchain@876927f275d877574c6023e87f3072edb42aaadc
+        uses: rhalbersma/cpp-ci/.github/actions/toolchain@389d30fac5464828f67940d2ba1306b91ad74488
         with:
           mode: matrix
           toolchain: msvc
@@ -152,7 +152,7 @@ jobs:
       - name: Install the MSVC Preview toolset
         if: matrix.preview_channel == 'true'
         id: preview
-        uses: rhalbersma/cpp-ci/.github/actions/install-msvc-preview@876927f275d877574c6023e87f3072edb42aaadc
+        uses: rhalbersma/cpp-ci/.github/actions/install-msvc-preview@389d30fac5464828f67940d2ba1306b91ad74488
 
       - name: Report toolchain versions
         shell: pwsh
@@ -189,12 +189,12 @@ jobs:
 
       # vcpkg at this repository's pin rather than the image's, so every leg resolves the same ports.
       - name: Check out vcpkg at the pinned commit
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@876927f275d877574c6023e87f3072edb42aaadc
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@389d30fac5464828f67940d2ba1306b91ad74488
 
       # MSVC has been binary compatible across toolsets since VS 2015, so
       # dependencies built on the stable leg link against the preview leg too.
       - name: Install the test dependencies
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@876927f275d877574c6023e87f3072edb42aaadc
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@389d30fac5464828f67940d2ba1306b91ad74488
         with:
           triplet: ${{ env.TRIPLET }}
           features: ${{ inputs.vcpkg_features }}

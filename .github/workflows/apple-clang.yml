@@ -102,7 +102,7 @@ jobs:
       legs: ${{ steps.ladder.outputs.matrix }}
     steps:
       - id: ladder
-        uses: rhalbersma/cpp-ci/.github/actions/toolchain@876927f275d877574c6023e87f3072edb42aaadc
+        uses: rhalbersma/cpp-ci/.github/actions/toolchain@389d30fac5464828f67940d2ba1306b91ad74488
         with:
           mode: matrix
           toolchain: apple-clang
@@ -152,10 +152,10 @@ jobs:
 
       # vcpkg at this repository's pin rather than the image's, so every leg resolves the same ports.
       - name: Check out vcpkg at the pinned commit
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@876927f275d877574c6023e87f3072edb42aaadc
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@389d30fac5464828f67940d2ba1306b91ad74488
 
       - name: Install the test dependencies
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@876927f275d877574c6023e87f3072edb42aaadc
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@389d30fac5464828f67940d2ba1306b91ad74488
         with:
           triplet: ${{ inputs.vcpkg_triplet }}
           features: ${{ inputs.vcpkg_features }}
