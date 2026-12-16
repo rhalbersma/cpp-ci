@@ -35,7 +35,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: rhalbersma/cpp-ci/.github/actions/audit@876927f275d877574c6023e87f3072edb42aaadc
+      - uses: rhalbersma/cpp-ci/.github/actions/audit@389d30fac5464828f67940d2ba1306b91ad74488
         with:
           run: ${{ inputs.run }}
           layering: ${{ inputs.layering }}
