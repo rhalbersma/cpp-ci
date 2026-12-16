@@ -12,23 +12,26 @@
 The configuration, a path relative to the working directory, names the folder whose subfolders are
 classified, and the kind of each:
 
-    root = "include/xstd/bits"        # its headers are included as <xstd/bits/...>
-    shared = "detail"                 # the bottom: every definition more than one folder needs
-    layers = ["bit", "bit_concepts"]  # public fronts over the shared folder and the layers below
-    families = ["bit_set"]            # the top, one folder each; optional
-    extensions = ["ext"]              # build on whichever family they extend; optional
+    root = "include/xstd/bits"                # its headers are included as <xstd/bits/...>
+    shared = "detail"                         # the bottom: every definition more than one folder needs
+    layers = ["bit", "bit/ranges", "bit_concepts"]  # public fronts over the shared folder and the layers below
+    families = ["bit_set"]                    # the top, one folder each; optional
+    extensions = ["ext"]                      # build on whichever family they extend; optional
 
-Five rules hold, read from the #include lines alone:
+A header belongs to the deepest folder the configuration names that holds it, so a folder nested in another, as
+bit/ranges in bit, is classified on its own and checked as one. Five rules hold, read from the #include lines alone:
 
 - the shared folder includes no public header of the library, so nothing below a front depends on one;
 - no folder reaches back to a folder that reaches it, so the folders stack without a cycle;
 - no family includes another, so deleting one leaves every other building;
 - a public header is included by umbrellas and extensions alone, so deleting one breaks only those;
-- a folder's own detail/ is included from that folder alone, so deleting a folder breaks no other.
+- a folder's own detail/ is included from that folder and the folders nested in it alone, so deleting a folder
+  breaks no other: bit/ranges may build on bit/detail, and bit may not reach into bit/ranges/detail.
 
-An umbrella is a header directly under the root, named after the folder it gathers, as bit_set.hpp
-gathers bit_set/. Umbrellas gather and extensions extend, so neither is bound by the last three rules. A folder the configuration does not classify is an error: a new folder
-says which kind it is before it lands.
+An umbrella is a header named after the folder it gathers, beside it, as bit_set.hpp gathers bit_set/ and
+bit/ranges.hpp gathers bit/ranges/. Umbrellas gather and extensions extend, so neither is bound by the last three
+rules. A top-level folder the configuration does not classify is an error: a new folder says which kind it is before
+it lands. A nested folder it does not name belongs to the folder that holds it.
 """
 
 import re
@@ -48,15 +51,22 @@ def load(path):
     return root, prefix, config["shared"], set(config["layers"]), set(config.get("families", [])), set(config.get("extensions", []))
 
 
-def folder(relative):
-    """The folder a header under the root belongs to: its first component, or its own name for an umbrella."""
-    parts = relative.split("/")
-    return parts[0] if len(parts) > 1 else parts[0].removesuffix(".hpp")
+def is_umbrella(relative, known):
+    """An umbrella: a header directly under the root, or one beside a named folder and named after it."""
+    return "/" not in relative or relative.removesuffix(".hpp") in known
 
 
-def is_umbrella(relative):
-    """An umbrella: a header directly under the root, which gathers its folder."""
-    return "/" not in relative
+def folder(relative, known):
+    """The folder a header belongs to: its umbrella's folder, or the deepest named folder holding it, or its first component."""
+    if is_umbrella(relative, known):
+        return relative.removesuffix(".hpp")
+    holders = [name for name in known if relative.startswith(f"{name}/")]
+    return max(holders, key=len) if holders else relative.split("/")[0]
+
+
+def within(source, target):
+    """Whether the folder source is target or nested in it."""
+    return source == target or source.startswith(f"{target}/")
 
 
 def is_detail(relative, shared):
@@ -105,25 +115,28 @@ def check(config_path):
 
     errors = []
     known = {shared} | layers | families | extensions
-    for name in sorted({folder(h) for h in headers} - known):
+    for name in sorted({folder(h, known) for h in headers} - known):
         errors.append(f"{root.as_posix()}/{name}: an unclassified folder; list it as a layer or a family in {config_path.as_posix()}")
+    for name in sorted(n for n in known if "/" in n and n.rsplit("/", 1)[0] not in known):
+        errors.append(f"{root.as_posix()}/{name}: a nested folder whose parent {name.rsplit('/', 1)[0]} is not classified in {config_path.as_posix()}")
 
     edges = {}
     for header, includes in headers.items():
-        source = folder(header)
+        source = folder(header, known)
+        umbrella = is_umbrella(header, known)
         for included in includes:
-            target = folder(included)
+            target = folder(included, known)
             where = f"{root.as_posix()}/{header}"
             if source == shared and target != shared:
                 errors.append(f"{where}: {shared}/ includes the public <{prefix}/{included}>")
             if source in families and target in families and source != target:
                 errors.append(f"{where}: the {source} family includes the {target} family's <{prefix}/{included}>")
-            if source != target and source not in extensions:
+            if source != target and source not in extensions and not umbrella:
                 edges.setdefault(source, set()).add(target)
-            exempt = is_umbrella(header) or source in extensions
-            if not exempt and not is_detail(included, shared) and not is_umbrella(included) and target not in extensions:
+            exempt = umbrella or source in extensions
+            if not exempt and not is_detail(included, shared) and not is_umbrella(included, known) and target not in extensions:
                 errors.append(f"{where}: includes the public <{prefix}/{included}>, which only umbrellas and extensions include")
-            if source not in extensions and is_detail(included, shared) and target not in (shared, source):
+            if not exempt and is_detail(included, shared) and target != shared and not within(source, target):
                 errors.append(f"{where}: includes the {target} folder's own <{prefix}/{included}>")
 
     for cycle in cycles(edges):
