@@ -41,11 +41,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@65e9a0a9ab4ab8fcdc60677cc0d5892246350d1a
+      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@876927f275d877574c6023e87f3072edb42aaadc
 
       - name: Resolve the toolchain on this rung
         id: toolchain
-        uses: rhalbersma/cpp-ci/.github/actions/toolchain@65e9a0a9ab4ab8fcdc60677cc0d5892246350d1a
+        uses: rhalbersma/cpp-ci/.github/actions/toolchain@876927f275d877574c6023e87f3072edb42aaadc
         with:
           toolchain: clang
           tier: ${{ inputs.tier }}
@@ -59,7 +59,7 @@ jobs:
           exit 1
 
       - name: Install clang-format
-        uses: rhalbersma/cpp-ci/.github/actions/install-clang@65e9a0a9ab4ab8fcdc60677cc0d5892246350d1a
+        uses: rhalbersma/cpp-ci/.github/actions/install-clang@876927f275d877574c6023e87f3072edb42aaadc
         with:
           version: ${{ steps.toolchain.outputs.version }}
           llvm_suffix: ${{ steps.toolchain.outputs.llvm_suffix }}
