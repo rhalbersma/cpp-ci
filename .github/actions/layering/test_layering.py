@@ -27,9 +27,19 @@ LAYERED = {
     "ext/boost.hpp": ["small_set/small_set.hpp", "small_map/small_map.hpp"],
 }
 
+# A layer with a layer nested in it: traits/ranges builds on traits/detail and has a detail/ and an umbrella of its own.
+NESTED = LAYERED | {
+    "traits/detail/word.hpp": ["detail/core.hpp"],
+    "traits/is_small.hpp": ["detail/core.hpp", "traits/detail/word.hpp"],
+    "traits/ranges/detail/span.hpp": ["traits/detail/word.hpp"],
+    "traits/ranges/is_small.hpp": ["traits/detail/word.hpp", "traits/ranges/detail/span.hpp"],
+    "traits/ranges.hpp": ["traits/ranges/is_small.hpp"],
+    "traits.hpp": ["traits/is_small.hpp", "traits/ranges.hpp"],
+}
+
 
 class Layering(unittest.TestCase):
-    def check(self, tree, families=("small_set", "small_map"), extra=""):
+    def check(self, tree, families=("small_set", "small_map"), extra="", layers=("traits",)):
         with tempfile.TemporaryDirectory() as directory:
             base = pathlib.Path(directory)
             root = base / "include" / "xstd" / "demo"
@@ -39,7 +49,7 @@ class Layering(unittest.TestCase):
                 path.write_text("".join(f"#include <xstd/demo/{i}> // what it needs\n" for i in includes), encoding="utf-8")
             config = base / "layering.toml"
             config.write_text(
-                f'root = "{root.as_posix()}"\nshared = "detail"\nlayers = ["traits"]\n'
+                f'root = "{root.as_posix()}"\nshared = "detail"\nlayers = {list(layers)!r}\n'
                 f"families = {list(families)!r}\nextensions = [\"ext\"]\n{extra}",
                 encoding="utf-8",
             )
@@ -78,6 +88,28 @@ class Layering(unittest.TestCase):
     def test_unclassified_folder(self):
         errors, _ = self.check(LAYERED | {"misc/thing.hpp": ["detail/core.hpp"]})
         self.assertTrue(any(error.startswith("misc: an unclassified folder") for error in errors), errors)
+
+    def test_nested_layer_passes(self):
+        errors, summary = self.check(NESTED, layers=("traits", "traits/ranges"))
+        self.assertEqual(errors, [])
+        self.assertIn(f"{len(NESTED)} headers", summary)
+
+    def test_nested_folder_detail_is_private_to_it(self):
+        errors, _ = self.check(NESTED | {"traits/is_small.hpp": ["traits/ranges/detail/span.hpp"]}, layers=("traits", "traits/ranges"))
+        self.assertIn("traits/is_small.hpp: includes the traits/ranges folder's own <xstd/demo/traits/ranges/detail/span.hpp>", errors)
+
+    def test_nested_public_header_is_a_leaf(self):
+        errors, _ = self.check(NESTED | {"traits/is_small.hpp": ["traits/ranges/is_small.hpp"]}, layers=("traits", "traits/ranges"))
+        self.assertIn("traits/is_small.hpp: includes the public <xstd/demo/traits/ranges/is_small.hpp>, which only umbrellas and extensions include", errors)
+
+    def test_unnamed_nested_folder_belongs_to_its_parent(self):
+        errors, _ = self.check(NESTED | {"traits/is_small.hpp": ["traits/ranges/detail/span.hpp"]})
+        self.assertNotIn("traits/is_small.hpp: includes the traits/ranges folder's own <xstd/demo/traits/ranges/detail/span.hpp>", errors)
+        self.assertFalse(any("unclassified" in error for error in errors), errors)
+
+    def test_nested_folder_needs_a_classified_parent(self):
+        errors, _ = self.check(LAYERED, layers=("traits", "misc/ranges"))
+        self.assertTrue(any(error.startswith("misc/ranges: a nested folder whose parent misc is not classified") for error in errors), errors)
 
     def test_families_and_extensions_are_optional(self):
         tree = {"detail/core.hpp": [], "traits/is_small.hpp": ["detail/core.hpp"], "traits.hpp": ["traits/is_small.hpp"]}
