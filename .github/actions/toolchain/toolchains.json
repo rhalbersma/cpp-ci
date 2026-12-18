@@ -15,7 +15,7 @@
       "label": "17-SVN",
       "version": "17",
       "trunk": "true",
-      "test_suite": "09561afe3ed2335d3ff6ba7c8ceb927e9223fff5"
+      "test_suite": "8d5ffdd47e35f8354d0ac3f883b555ba51bf8a6a"
     }
   },
   "clang": {
@@ -42,7 +42,8 @@
       "llvm_suffix": "",
       "gcc_version": "17",
       "gcc_trunk": "true",
-      "cxxflags": "--gcc-toolchain=/opt/gcc-latest"
+      "cxxflags": "--gcc-toolchain=/opt/gcc-latest",
+      "test_suite": "834f1f315ce1aa5b6614c2fbb46eebbad461ad1c"
     }
   },
   "apple-clang": {
@@ -80,7 +81,8 @@
       "os": "windows-2025",
       "generator": "Visual Studio 18 2026",
       "preview_channel": "true",
-      "clang_cl": "20.1.8"
+      "clang_cl": "20.1.8",
+      "test_suite": "7581ffdf333eb8d85f5daf254687a0cc332f9336"
     }
   },
   "mingw": {

@@ -23,8 +23,7 @@ The manifest's keys:
   prefix         the CMake option prefix, as XSTD_INTS in XSTD_INTS_BUILD_STD_TEST_SUITES
   copyright      the years on each stub's license header, as 2014-2026
   pin, release   the cpp-ci commit every stub calls, and the release it is, as v0.18.0
-  [schedule]     a cron for canary, claims, codeql, coverage and scorecard, and for std_test_suite_trunk where the
-                 caller maps libstdc++'s trunk tests, which renders that workflow
+  [schedule]     a cron for canary, claims, codeql, coverage and scorecard
   [inputs]       an input and value given to every ladder, analysis, CodeQL and coverage job whose cpp-ci workflow
                  declares the input, as vcpkg_features
   [changes]      unbuilt: path regexes no ladder builds, beyond the shared ones; readme_examples: whether the README's
@@ -96,7 +95,7 @@ ANALYSES = {
     "msvc-analyze": ("MSVC-Analyze", "msvc_analyze", "msvc-analyze.yml"),
 }
 
-STD_SUITES = "The standard libraries' own tests of the entities with a counterpart, at the stable rung's releases, those the caller's mappings name. One rung in Debug, since what is under test is the mapping, not the compiler."
+STD_SUITES = "The standard libraries' own tests of the entities with a counterpart, at the trunk commits the development rung pins, those the caller's mappings name: trunk tests what the next standard adds. One rung in Debug, since what is under test is the mapping, not the compiler."
 
 # The standard legs, by ladder: job, comment, and inputs, with {prefix} for the caller's CMake prefix.
 LEGS = {
@@ -108,7 +107,7 @@ LEGS = {
         "bmi2": ("gcc_bmi2", "x86-64-v3 turns on BMI2, LZCNT, POPCNT and AVX2, which the baseline x86-64 of every leg above leaves out. One rung and one build type suffice, the instructions being the processor's rather than the compiler's.",
                  "tiers: stable\nbuild_types: Release\ncxx_flags: -march=x86-64-v3\n"),
         "std_test_suites": ("std_test_suites", STD_SUITES,
-                            "tiers: stable\nbuild_types: Debug\ncmake_args: -D{prefix}_BUILD_STD_TEST_SUITES=ON\n"),
+                            "tiers: development\nbuild_types: Debug\ncmake_args: -D{prefix}_BUILD_STD_TEST_SUITES=ON\n"),
     },
     "clang": {
         "bmi2": ("clang_bmi2", "x86-64-v3 turns on BMI2, LZCNT, POPCNT and AVX2, which the baseline x86-64 of every leg above leaves out. One rung and one build type suffice, the instructions being the processor's rather than the compiler's.",
@@ -118,13 +117,13 @@ LEGS = {
         "hardened": ("hardened", "A release against libc++ in its fast hardening mode, as several distributions build: the standard library checks the preconditions of every call the library makes into it.",
                      "tiers: stable\nbuild_types: Release\ncxx_flags: -D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST\n"),
         "std_test_suites": ("std_test_suites", STD_SUITES,
-                            "tiers: stable\nbuild_types: Debug\ncmake_args: -D{prefix}_BUILD_STD_TEST_SUITES=ON\n"),
+                            "tiers: development\nbuild_types: Debug\ncmake_args: -D{prefix}_BUILD_STD_TEST_SUITES=ON\n"),
     },
     "msvc": {
         "x86": ("msvc_x86", "32-bit MSVC: 8-byte alignment for 64-bit members, and no 128-bit integer of the compiler's own. One rung; Release too, as the optimizer is under test.",
                 "arch: x86\ntiers: qualification\nbuild_types: Release,Debug\n"),
         "std_test_suites": ("std_test_suites", STD_SUITES,
-                            "tiers: stable\nbuild_types: Debug\ncmake_args: -D{prefix}_BUILD_STD_TEST_SUITES=ON\n"),
+                            "tiers: development\nbuild_types: Debug\ncmake_args: -D{prefix}_BUILD_STD_TEST_SUITES=ON\n"),
     },
 }
 
@@ -171,6 +170,8 @@ class Renderer:
         if not re.fullmatch(r"[0-9a-f]{40}", manifest["pin"]):
             raise ManifestError(f"{MANIFEST}: pin is a full commit hash, not {manifest['pin']!r}")
         self.schedule = manifest.get("schedule", {})
+        if "std_test_suite_trunk" in self.schedule:
+            raise ManifestError(f"{MANIFEST}: [schedule] std_test_suite_trunk is retired, as the std_test_suites legs run at trunk; delete it and its workflow")
         self.inputs = manifest.get("inputs", {})
         self.ladders = manifest.get("ladders", {})
         self.jobs = manifest.get("jobs", {})
@@ -366,10 +367,7 @@ class Renderer:
     # ---------------------------------------------------------------- the repository's own wiring
 
     def own_unbuilt(self) -> list[str]:
-        return sorted([name for name in CHECKS if name != "changes"] + (["std-test-suite-trunk"] if self.std_suite_trunk() else []) + list(self.own))
-
-    def std_suite_trunk(self) -> bool:
-        return "std_test_suite_trunk" in self.schedule
+        return sorted([name for name in CHECKS if name != "changes"] + list(self.own))
 
     def changes(self) -> str:
         spec = self.m.get("changes", {})
@@ -459,14 +457,6 @@ class Renderer:
         out += f"  audit:\n    uses: {self.cpp_ci_uses('workflows', 'audit.yml')}\n"
         given = "".join(f"{key}: {spec[key]}\n" for key in ("run", "layering") if key in spec)
         out += self.with_block("audit.yml", given, shared=False)
-        return out
-
-    def std_test_suite_trunk(self) -> str:
-        out = self.header("Test-suite trunk") + "\npermissions:\n  contents: read\n\nconcurrency:\n  group: ${{ github.workflow_ref }}-${{ github.ref }}\n  cancel-in-progress: true\n\n"
-        out += comment("Weekly, libstdc++'s own tests at its trunk, read through mappings written for the stable rung's release: an early warning of what the next release's tests change, and no gate. No pull request runs it and no ruleset requires it. Configuration reports each mapping entry trunk has edited rather than failing.", 0)
-        out += f"on:\n  schedule:\n    - cron: '{self.cron('std_test_suite_trunk')}'\n  workflow_dispatch:\n\njobs:\n"
-        out += f"  libstdcxx:\n    uses: {self.cpp_ci_uses('workflows', 'gcc.yml')}\n"
-        out += self.with_block("gcc.yml", "tiers: development\nbuild_types: Debug\ncmake_args: -D{prefix}_BUILD_STD_TEST_SUITES=ON -D{prefix}_STD_TEST_SUITE_RUNG=development\n")
         return out
 
     # ---------------------------------------------------------------- the scripts run locally
@@ -596,14 +586,12 @@ class Renderer:
     # ---------------------------------------------------------------- everything
 
     def rendered_names(self) -> list[str]:
-        return list(LADDERS) + list(ANALYSES) + CHECKS + ["std-test-suite-trunk"]
+        return list(LADDERS) + list(ANALYSES) + CHECKS
 
     def render(self) -> dict[str, str]:
         out = {f"{name}.yml": self.ladder(name) for name in LADDERS}
         out |= {f"{name}.yml": self.analysis(name) for name in ANALYSES}
         out |= {f"{name}.yml": getattr(self, name.replace("-", "_"))() for name in CHECKS}
-        if self.std_suite_trunk():
-            out["std-test-suite-trunk.yml"] = self.std_test_suite_trunk()
         for name, text in out.items():
             for line in text.splitlines():
                 if line.lstrip().startswith("#") and len(line) > WIDTH:

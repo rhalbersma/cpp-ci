@@ -12,14 +12,15 @@ concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
 
-# Weekly, the standard library test suites' tags in toolchains.json move to the
-# newest release of their series, as one pull request: Dependabot bumps actions
-# and requirements files, not these. A consumer takes the move with its next
-# repin, where its mapping's hashes and its own table of outcomes turn each
-# changed upstream test into a failing check to review.
+# Monthly, the standard library test suites' pins in toolchains.json move, as
+# one pull request: a tag to the newest release of its series, and a development
+# rung's commit to the head of trunk. Dependabot bumps actions and requirements
+# files, not these. A consumer takes the move with its next repin, where its
+# mapping's hashes and its own table of outcomes turn each changed upstream test
+# into a failing check to review.
 on:
   schedule:
-    - cron: '41 5 * * 1'
+    - cron: '41 5 3 * *'
   workflow_dispatch:
 
 jobs:
