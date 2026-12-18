@@ -4,14 +4,15 @@
 #    (See accompanying file LICENSE_1_0.txt or copy at
 #          http://www.boost.org/LICENSE_1_0.txt)
 
-"""Move each standard library test suite's pin to the newest release of its series.
+"""Move each standard library test suite's pin to the newest release of its series, or a trunk pin to trunk's head.
 
-toolchains.json pins, on a rung, the tag of the suite that describes that rung's
-standard library: releases/gcc-15.2.0 for GCC 15, llvmorg-22.1.8 for Clang 22,
-vs-2022-17.14 for VS 2022. A pin moves within its series only, so GCC 15 stays on
-GCC 15's releases and a rung bump still moves its suite in the same change. A
-release candidate is no release, and a rung pinned to a commit, as a development
-rung is, has no series to follow and is left as it is.
+toolchains.json pins, on a rung, the suite that describes that rung's standard
+library: a tag on a released rung, releases/gcc-15.2.0 for GCC 15, llvmorg-22.1.8
+for Clang 22, vs-2022-17.14 for VS 2022, and a commit on the development rung. A
+tag moves within its series only, so GCC 15 stays on GCC 15's releases and a rung
+bump still moves its suite in the same change; a release candidate is no release.
+A commit moves to the head of its repository's default branch, so the development
+rung tracks trunk's tests a bump at a time.
 
     .github/scripts/bump_test_suites.py            # rewrite toolchains.json in place
     .github/scripts/bump_test_suites.py --dry-run  # print the moves only
@@ -62,8 +63,16 @@ def remote_tags(repository: str, pin: str) -> list[str]:
     return [line.split("\t", 1)[1].removeprefix("refs/tags/") for line in out.stdout.splitlines() if "\t" in line]
 
 
-def moves(table: dict, tags_of) -> list[tuple[str, str, str, str]]:
-    """(family, rung, old, new) for each pin a newer release in its series replaces."""
+def remote_head(repository: str) -> str:
+    """The commit at the head of repository's default branch, without fetching any object."""
+    out = subprocess.run(["git", "ls-remote", repository, "HEAD"], capture_output=True, text=True, check=True)
+    head = out.stdout.split("\t", 1)[0]
+    assert COMMIT.fullmatch(head), out.stdout
+    return head
+
+
+def moves(table: dict, tags_of, head_of) -> list[tuple[str, str, str, str]]:
+    """(family, rung, old, new) for each tag a newer release in its series replaces, and each commit trunk has moved past."""
     repositories = {suite.toolchain: suite.repository for suite in SUITES.values()}
     result = []
     for family, rungs in table.items():
@@ -71,9 +80,14 @@ def moves(table: dict, tags_of) -> list[tuple[str, str, str, str]]:
             continue
         for rung, entry in rungs.items():
             pin = entry.get("test_suite") if isinstance(entry, dict) else None
-            if not pin or COMMIT.fullmatch(pin) or not SHAPE.match(pin):
+            if not pin:
                 continue
-            new = newest(pin, tags_of(repositories[family], pin))
+            if COMMIT.fullmatch(pin):
+                new = head_of(repositories[family])
+            elif SHAPE.match(pin):
+                new = newest(pin, tags_of(repositories[family], pin))
+            else:
+                continue
             if new != pin:
                 result.append((family, rung, pin, new))
     return result
@@ -86,7 +100,7 @@ def main() -> int:
     args = parser.parse_args()
 
     text = TABLE.read_text()
-    found = moves(json.loads(text), remote_tags)
+    found = moves(json.loads(text), remote_tags, remote_head)
     for family, rung, old, new in found:
         print(f"{family} {rung}: {old} -> {new}")
         # The pin's own line, so the file keeps its layout and every other line its bytes.
@@ -99,7 +113,7 @@ def main() -> int:
     if found and not args.dry_run:
         TABLE.write_text(text)
     if not found:
-        print("every test_suite pin is the newest release of its series")
+        print("every test_suite pin is the newest release of its series, or trunk's head")
     return 0
 
 

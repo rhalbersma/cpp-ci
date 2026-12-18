@@ -4,7 +4,7 @@
 #    (See accompanying file LICENSE_1_0.txt or copy at
 #          http://www.boost.org/LICENSE_1_0.txt)
 
-"""Unit tests for bump_test_suites.py's choice of tag, against tag lists of each upstream's shape."""
+"""Unit tests for bump_test_suites.py's choice of tag or trunk commit, against tag lists of each upstream's shape."""
 
 import pathlib
 import sys
@@ -51,21 +51,28 @@ class Moves(unittest.TestCase):
         "mingw": {"stable": {"version": "15", "test_suite": "releases/gcc-15.2.0"}},
     }
 
-    def test_a_pin_moves_and_a_commit_or_a_missing_pin_stays(self):
+    def test_a_tag_moves_in_its_series_and_a_commit_to_trunk_head(self):
         upstream = {
             "https://github.com/gcc-mirror/gcc": ["releases/gcc-15.2.0", "releases/gcc-15.3.0"],
             "https://github.com/llvm/llvm-project": ["llvmorg-22.1.8"],
         }
+        heads = {"https://github.com/gcc-mirror/gcc": "8d5ffdd47e35f8354d0ac3f883b555ba51bf8a6a"}
         asked = []
 
         def tags_of(repository, pin):
             asked.append(pin)
             return upstream[repository]
 
-        self.assertEqual(moves(self.TABLE, tags_of), [("gcc", "stable", "releases/gcc-15.2.0", "releases/gcc-15.3.0")])
-        # The development commit is never looked up, and mingw, which no suite reads, is left alone.
+        self.assertEqual(moves(self.TABLE, tags_of, heads.__getitem__), [
+            ("gcc", "stable", "releases/gcc-15.2.0", "releases/gcc-15.3.0"),
+            ("gcc", "development", "09561afe3ed2335d3ff6ba7c8ceb927e9223fff5", "8d5ffdd47e35f8354d0ac3f883b555ba51bf8a6a"),
+        ])
+        # The development commit is never looked up among tags, and mingw, which no suite reads, is left alone.
         self.assertEqual(asked, ["releases/gcc-15.2.0", "llvmorg-22.1.8"])
 
+    def test_a_commit_at_trunk_head_stays(self):
+        table = {"gcc": {"development": {"test_suite": "09561afe3ed2335d3ff6ba7c8ceb927e9223fff5"}}}
+        self.assertEqual(moves(table, None, lambda repository: "09561afe3ed2335d3ff6ba7c8ceb927e9223fff5"), [])
 
 if __name__ == "__main__":
     unittest.main()
