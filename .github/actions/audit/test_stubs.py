@@ -79,11 +79,16 @@ class Render(unittest.TestCase):
     def setUp(self):
         self.rendered = renderer().render()
 
-    def test_every_shared_workflow_renders_and_the_trunk_suite_only_when_scheduled(self):
+    def test_every_shared_workflow_renders(self):
         self.assertEqual(set(self.rendered), {f"{name}.yml" for name in list(stubs.LADDERS) + list(stubs.ANALYSES) + stubs.CHECKS})
-        with_trunk = renderer(MANIFEST.replace('[schedule]\n', '[schedule]\nstd_test_suite_trunk = "1 1 * * 1"\n')).render()
-        self.assertIn("std-test-suite-trunk.yml", with_trunk)
-        self.assertIn("-DDEMO_BUILD_STD_TEST_SUITES=ON -DDEMO_STD_TEST_SUITE_RUNG=development", with_trunk["std-test-suite-trunk.yml"])
+
+    def test_the_std_test_suites_run_at_trunk(self):
+        leg = re.search(r"\n  std_test_suites:\n.*?(?=\n  \w+:\n|\Z)", self.rendered["gcc.yml"], re.S).group(0)
+        self.assertIn("tiers: development", leg)
+
+    def test_a_trunk_suite_schedule_is_refused(self):
+        with self.assertRaisesRegex(stubs.ManifestError, "std_test_suite_trunk is retired"):
+            renderer(MANIFEST.replace('[schedule]\n', '[schedule]\nstd_test_suite_trunk = "1 1 * * 1"\n'))
 
     def test_every_call_names_this_checkout_and_inputs_its_workflow_declares(self):
         r = renderer()

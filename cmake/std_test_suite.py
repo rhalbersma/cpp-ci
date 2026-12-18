@@ -1129,7 +1129,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--mapping", required=True, action="append", type=pathlib.Path)
     parser.add_argument("--tree", required=True, type=pathlib.Path, help="where the suite is checked out")
     parser.add_argument("--binary-dir", required=True, type=pathlib.Path, help="where the rewritten tests and tests.cmake go")
-    parser.add_argument("--rung", default="stable")
+    parser.add_argument("--rung", default="development")
     parser.add_argument("--tag", default="", help="a tag in place of the rung's pin, for a bump")
     parser.add_argument("--compiler", required=True, choices=["gcc", "clang", "apple-clang", "msvc"])
     parser.add_argument("--version", required=True)
