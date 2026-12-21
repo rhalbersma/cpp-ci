@@ -1,6 +1,6 @@
 ---
 name: ci-steward
-description: Run the CI queue for rhalbersma's eight C++ repositories (cpp-ci, xstd-misc, xstd-ints, xstd-bits, ludi-geom, ludi-tree, dctl, egdb-draughts) from enqueued branch to merged pull request. Use it in a steward session, on a worker's enqueue message, or on the scheduled "Reconcile the CI queue."
+description: Run the CI queue for rhalbersma's eight C++ repositories (cpp-ci, xstd-misc, xstd-ints, xstd-bits, ludi-geom, ludi-tree, ludi-dctl, ludi-egdb) from enqueued branch to merged pull request. Use it in a steward session, on a worker's enqueue message, or on the scheduled "Reconcile the CI queue."
 ---
 
 # CI steward
@@ -21,11 +21,12 @@ its merge is recorded in a comment.
 ## Enqueue (what workers do)
 
 1. Get `tools/ci-local.sh` green, the full run and not `--quick`. In a repository without that script, such as
-   egdb-draughts, run its own local tests instead.
-2. Push the branch. A branch with no pull request runs no CI.
-3. Comment on the queue issue with: repo, branch, head sha, worker session id, `ci-local full: green`, and any
-   dependency, such as `needs xstd-ints v0.6.0 tagged`.
-4. Wake the steward with `send_message`.
+   ludi-egdb, run its own local tests instead.
+2. Run `tools/enqueue.sh`, which refuses a `HEAD` the full run did not record as green, pushes the branch and
+   comments on the queue issue: repo, branch, head sha, worker session id and any dependency, such as
+   `--depends "xstd-ints v0.6.0 tagged"`. Without the script, push the branch and write that comment by hand, with
+   `ci-local full: green`. A branch with no pull request runs no CI.
+3. Wake the steward with `send_message`.
 
 The steward adds the entry. **Order:** cpp-ci entries first, then first come, first served. An entry whose dependency
 has not landed waits.
@@ -46,12 +47,15 @@ For the head of the queue, once no run is queued or in progress in any of the ei
      the entry `bounced` and move on. The worker re-enqueues once its fix is green locally.
    - Never skip, disable or quarantine a test. Never push an empty commit, and never close and reopen a pull
      request to kick CI.
-4. **On green and conflict-free**, squash-merge at once:
+4. **Hand the merge to GitHub** once nothing is left to do but wait on CI: enable auto-merge, squash, titled
+   `<title> (#N)`, through `repos/{o}/{r}/pulls/{n}/ccr/auto_merge`, and it merges when the required
+   checks pass. Where a repository requires no checks yet, as ludi-dctl and ludi-egdb, auto-merge would merge at
+   once, so squash-merge by hand on green and conflict-free instead:
    `gh api -X PUT repos/{o}/{r}/pulls/{n}/merge -f merge_method=squash -f sha=<head sha> -f commit_title="<title> (#N)"`.
-   Then update the table, tell the worker it landed, and start the next entry.
+   Once it lands, update the table, tell the worker it landed, and start the next entry.
 5. **Docs-only** pull requests may run beside a long run, and merge after it. Docs-only means paths that the
-   repository's `.github/workflows/changes.yml` lists as unbuilt. cpp-ci and dctl have no path filter, so every
-   pull request there takes a full slot. egdb-draughts has no CI at all.
+   repository's `.github/workflows/changes.yml` lists as unbuilt. cpp-ci and ludi-dctl have no path filter, so every
+   pull request there takes a full slot. ludi-egdb has no CI at all.
 
 ## Reconcile
 
@@ -73,9 +77,18 @@ A scheduled task fires "Reconcile the CI queue." into the steward session every 
 
 ## Rules
 
-- Never tag, release or delete a branch: the user does all three. When a release pull request merges, post a tag
-  sheet for the user. It has the title `vX.Y.Z` and one `- bullet (#N)` line per change, then
-  `**Full changelog:** https://github.com/rhalbersma/<repo>/compare/vA...vB`.
+- Never delete a branch: the user does.
+- **Tag and release** every repository whose `main` has commits since its latest tag, whenever a merge leaves one so,
+  and whenever the user asks. Go in dependency order (cpp-ci, xstd-misc, xstd-ints, xstd-bits, ludi-geom, ludi-tree,
+  ludi-dctl, ludi-egdb), so a repin's dependency is tagged first. For each repository:
+  - the version is a minor bump for a new feature or a repin that needs one, else a patch;
+  - the tag is `vX.Y.Z` on the merge commit that is `main`'s head, and the GitHub release carries the same title;
+  - the release notes are one `- <pull request title> (#N)` line per pull request merged since the latest tag, from
+    `repos/{o}/{r}/compare/<tag>...main`, then a blank line and
+    `**Full changelog:** https://github.com/rhalbersma/<repo>/compare/vA...vB`.
+
+  Where the session's GitHub access refuses a tag or a release, hand the user a copyable sheet instead: per
+  repository, the proposed version, a code block holding the title alone, and a code block holding the release notes.
 - No "breaking" labels or wording: every repository is pre-1.0.
 - Every GitHub comment ends with `\n---\n_Generated by [Claude Code](https://claude.ai/code)_`. Every commit ends
   with the session's Co-Authored-By and Claude-Session lines, and every pull request body with the Claude Code

@@ -277,13 +277,36 @@ requires neither check and no pull request waits on a macOS runner; the weekly
 canary builds every rung of both on `main`, and its report tells a job no
 runner picked up from one that failed.
 
-The three scripts a caller runs locally render from the same manifest, so they
-are the same in every caller too: `tools/cpp-ci.sh` checks out this repository
-at the pin, `tools/setup-toolchain.sh` installs CI's toolchain through it with
-the manifest's `[setup]` requirements and Boost libraries, and
-`tools/ci-local.sh` hands its arguments to [`tools/ci_local.py`](tools/ci_local.py),
-which adds to the legs it reads from the stubs, the audit's among them, the legs
-a manifest names under `[local]`.
+The scripts a caller runs locally render from the same manifest, so they are
+the same in every caller too: `tools/cpp-ci.sh` checks out this repository at
+the pin, `tools/setup-toolchain.sh` installs CI's toolchain through it with the
+manifest's `[setup]` requirements and Boost libraries, `tools/ci-local.sh`
+hands its arguments to [`tools/ci_local.py`](tools/ci_local.py), which adds to
+the legs it reads from the stubs, the audit's among them, the legs a manifest
+names under `[local]`, and `tools/enqueue.sh` queues a branch those legs passed
+for CI. So do `.claude/settings.json` and its SessionStart hook,
+`.claude/hooks/session-start.sh`, which runs `tools/setup-toolchain.sh` when a
+Claude Code cloud session starts.
+
+So do the files every caller shares word for word but for its name, its
+copyright years and its coverage: `SECURITY.md`, `.gitignore`, `.clang-format`,
+`.github/dependabot.yml`, `.github/codecov.yml` and
+`tools/mkdocs-requirements.txt`, from the templates in
+[`.github/actions/audit/templates`](.github/actions/audit/templates) and the
+manifest. Codecov's statuses are informational until `[jobs.coverage]` holds
+both `fail_under` floors at 100, and a caller's own `.gitignore` patterns go in
+the manifest's `gitignore` list. The repository's name comes from `[readme]`,
+else from the prefix, lowered and hyphenated, else from a top-level
+`repository`.
+
+`CLAUDE.md` keeps its own text, and each section the repositories share
+renders between two lines the caller places, `<!-- cpp-ci: begin NAME -->` and
+`<!-- cpp-ci: end NAME -->`, from
+[`templates/claude/NAME.md`](.github/actions/audit/templates/claude): the CI
+queue, comments, trailing return types, one order for a type's parts, what the
+language already says, and `[[nodiscard]]`. The audit fails on a section that
+drifted, a name with no template and a marker without its pair, and cpp-ci's
+own `CLAUDE.md` renders its CI queue from the same template.
 
 A manifest with a `[readme]` table has its README's CI tables rendered too,
 between two marker lines the caller places in `README.md`, and the audit fails
@@ -896,7 +919,7 @@ repository pins, read from where the workflows read them: GCC and Clang at
 every rung of [`toolchains.json`](.github/actions/toolchain/toolchains.json),
 with GCC's development rung as the trunk snapshot; clang-tidy for each Clang;
 clang-format, LLVM's FileCheck and libc++ at the stable rung; the stable GCC's 32-bit multilib;
-CMake from Kitware's apt archive, since Ubuntu's is older than 3.30;
+CMake from Kitware's apt archive, a current release as the runners carry, Ubuntu's 3.28 being only the callers' floor;
 gcovr from `install-gcovr`'s hash-pinned requirements; actionlint at the
 release the actionlint workflow builds; and vcpkg at the commit `vcpkg-setup`
 checks out. A caller runs it from a checkout of this repository at the commit
@@ -1042,6 +1065,41 @@ Where a local run differs from CI's, and why:
   `reduce_on_pr` never applies: a local run is a push.
 
 `self-check.yml` runs its unit tests, on fixture stubs and with no compiler.
+
+A run of every leg, without `--quick`, `--stable` or a leg named, that passes on
+a clean tree records its `HEAD` in the checkout's git directory, at
+`cpp-ci/ci-local-green`. Nothing is committed, and a later commit or an
+uncommitted change makes the record stale.
+
+## Queueing a branch for CI
+
+The callers draw on one account's runners, so CI is a queue one pull request
+long, and one Claude Code session, the CI steward, owns it: it opens each pull
+request, drives it to green and squash-merges it. Other sessions never open a
+pull request. Once `tools/ci-local.sh` has passed every leg, a worker runs the
+caller's `tools/enqueue.sh`, which hands its arguments to
+[`tools/enqueue.py`](tools/enqueue.py):
+
+```bash
+tools/enqueue.sh --dry-run                                  # the checks and the comment, without pushing or posting
+tools/enqueue.sh                                            # push, and comment on the queue issue
+tools/enqueue.sh --depends "xstd-ints v0.6.0 tagged"        # an entry that waits on another to land
+tools/enqueue.sh --note "block kernels on std algorithms"   # one line for the steward
+```
+
+It refuses a detached `HEAD`, the default branch, a tree with uncommitted or
+untracked changes, and a `HEAD` the green record does not name. Otherwise it
+pushes the branch, which runs no CI by itself, and comments on the open issue
+titled `CI queue` in this repository, or in the one `CPP_CI_QUEUE` names: the
+repository, branch, sha, the worker's session from
+`CLAUDE_CODE_REMOTE_SESSION_ID`, and what the entry depends on. A comment wakes
+no session, so it ends by printing the steward's session, from the first line
+of the issue body that starts with the word steward, for the worker to wake
+with `send_message`.
+
+A caller's `.claude/settings.json` and `.claude/hooks/session-start.sh` render
+from the manifest too, so every Claude Code cloud session on a caller starts
+with `tools/setup-toolchain.sh` already run.
 
 ## Actions
 

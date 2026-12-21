@@ -9,6 +9,7 @@ checkout with inputs that workflow declares, the manifest's errors, and the chec
 
 import contextlib
 import io
+import json
 import pathlib
 import re
 import sys
@@ -212,10 +213,26 @@ class Check(unittest.TestCase):
             self.assertIn('"") boost=(--boost hash2,test) ;;', setup)
             self.assertIn('--requirements "${root}/tools/mkdocs-requirements.txt"', setup)
             self.assertIn("tools/ci_local.py", (root / "tools/ci-local.sh").read_text(encoding="utf-8"))
+            self.assertIn("tools/enqueue.py", (root / "tools/enqueue.sh").read_text(encoding="utf-8"))
+            self.assertTrue((root / ".claude/hooks/session-start.sh").stat().st_mode & 0o111)
+            settings = json.loads((root / ".claude/settings.json").read_text(encoding="utf-8"))
+            self.assertEqual(settings["hooks"]["SessionStart"][0]["hooks"][0]["command"], "$CLAUDE_PROJECT_DIR/.claude/hooks/session-start.sh")
             (root / "tools/ci-local.sh").chmod(0o644)
             status, err = self.run_main(root)
             self.assertEqual(status, 1)
             self.assertIn("tools/ci-local.sh is not executable", err)
+
+    def test_the_files_every_caller_shares_render_from_the_manifest(self):
+        shared = renderer().shared()
+        self.assertEqual(sorted(shared), [".clang-format", ".github/codecov.yml", ".github/dependabot.yml", ".gitignore", "SECURITY.md", "tools/mkdocs-requirements.txt"])
+        self.assertIn("https://github.com/rhalbersma/demo/security/advisories/new", shared["SECURITY.md"])
+        self.assertIn("informational: true", shared[".github/codecov.yml"])
+        complete = renderer(MANIFEST + '\n[jobs.coverage]\nwith = """\nfail_under_line: 100\nfail_under_branch: 100\n"""\n').shared()
+        self.assertNotIn("informational", complete[".github/codecov.yml"])
+        own = renderer(MANIFEST.replace('release = "v9.9.9"', 'release = "v9.9.9"\nrepository = "someone/other"\ngitignore = ["/data/"]')).shared()
+        self.assertIn("https://github.com/someone/other/security", own["SECURITY.md"])
+        self.assertTrue(own[".gitignore"].endswith("/data/\n"))
+        self.assertIn("IndentWidth: 8", shared[".clang-format"])
 
     def test_the_readme_tables_render_between_the_markers_and_a_drifted_cell_fails(self):
         readme = f"# Demo\n\nWe test:\n\n{stubs.README_BEGIN}\nan old table\n{stubs.README_END}\n\nMore prose.\n"
@@ -248,6 +265,33 @@ class Check(unittest.TestCase):
         manifest = MANIFEST + '\n[ladders.ios]\nwith = """\nios_versions: "26,27"\n"""\n\n[readme]\nrepository = "someone/demo"\n'
         tables = renderer(manifest).readme_tables()
         self.assertRegex(tables, r"\| iOS \| Apple Clang \| libc\+\+ \| Xcode [^,|]+, [^,|]+ \| iOS 26, 27, in the Simulator \|")
+
+    def test_the_shared_claude_md_sections_render_between_their_markers(self):
+        own = "# CLAUDE.md\n\n## Our own\n\nKept.\n\n"
+        placed = own + "<!-- cpp-ci: begin ci-queue -->\nDRIFTED TEXT\n<!-- cpp-ci: end ci-queue -->\n\n## Also ours\n"
+        rendered = stubs.sections(placed)
+        self.assertTrue(rendered.startswith(own + "<!-- cpp-ci: begin ci-queue -->\n## CI queue\n"))
+        self.assertTrue(rendered.endswith(".\n<!-- cpp-ci: end ci-queue -->\n\n## Also ours\n"))
+        self.assertNotIn("DRIFTED TEXT", rendered)
+        self.assertEqual(stubs.sections(rendered), rendered)
+        self.assertEqual(stubs.sections(own), own)
+        for broken, message in [("<!-- cpp-ci: begin nonesuch -->\n<!-- cpp-ci: end nonesuch -->\n", "no shared section nonesuch"),
+                                ("<!-- cpp-ci: begin comments -->\n", "comments has no end marker"),
+                                ("<!-- cpp-ci: end comments -->\n", "ends where no section is open"),
+                                ("<!-- cpp-ci: begin comments -->\n<!-- cpp-ci: begin nodiscard -->\n", "nodiscard begins inside section comments")]:
+            with self.assertRaisesRegex(stubs.ManifestError, message):
+                stubs.sections(broken)
+
+    def test_every_shared_section_is_one_heading_and_cpp_cis_own_claude_md_is_current(self):
+        for template in stubs.SECTIONS.glob("*.md"):
+            text = template.read_text(encoding="utf-8")
+            self.assertRegex(text, r"\A## [^\n]+\n\n", template.name)
+            self.assertNotIn("\n## ", text[3:], template.name)
+            self.assertTrue(text.endswith(".\n") or text.endswith("```\n"), template.name)
+        own = stubs.CPP_CI / stubs.CLAUDE_MD
+        current = own.read_text(encoding="utf-8")
+        self.assertIn("<!-- cpp-ci: begin ci-queue -->", current)
+        self.assertEqual(stubs.sections(current), current)
 
     def test_a_missing_manifest_fails(self):
         with tempfile.TemporaryDirectory() as directory:

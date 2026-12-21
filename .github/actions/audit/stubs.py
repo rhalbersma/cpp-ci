@@ -39,12 +39,22 @@ The manifest's keys:
   [setup]        requirements: the caller's pip requirement files, hash-pinned, for tools/setup-toolchain.sh; boost:
                  the Boost libraries it builds, as hash2,test; apt: Ubuntu packages of the caller's own
 
-Beside the stubs, the three scripts every caller runs locally render from the manifest too: tools/cpp-ci.sh, which
-checks out cpp-ci at the pin, tools/setup-toolchain.sh, which installs CI's toolchain through it, and
-tools/ci-local.sh, which runs CI's Linux legs through cpp-ci's tools/ci_local.py.
   [own.W]        a workflow of the caller's own; canary = true has the canary dispatch it
   [readme]       repository: the caller's owner/name, for its badges; msvc_floor: the oldest MSVC 2022 it supports, as
                  17.11. With it, the README's CI tables render between two marker lines the caller places in README.md
+  repository     the caller's owner/name, where neither [readme] nor the prefix, lowered and hyphenated, gives it
+  gitignore      patterns of the caller's own, appended to the shared .gitignore
+
+Beside the stubs, the scripts every caller runs locally render from the manifest too: tools/cpp-ci.sh, which checks
+out cpp-ci at the pin, tools/setup-toolchain.sh, which installs CI's toolchain through it, tools/ci-local.sh, which
+runs CI's Linux legs through cpp-ci's tools/ci_local.py, and tools/enqueue.sh, which queues a branch those legs passed
+for the CI steward through tools/enqueue.py. So do .claude/settings.json and .claude/hooks/session-start.sh, which
+run setup-toolchain.sh when a Claude Code cloud session starts. So do the files every caller shares word for word but
+for its name, its years and its coverage: SECURITY.md, .gitignore, .clang-format, .github/dependabot.yml,
+.github/codecov.yml, whose statuses are informational until [jobs.coverage] holds both floors at 100, and
+tools/mkdocs-requirements.txt, from the templates beside this script. CLAUDE.md keeps its own text, and each
+section every repository shares renders from templates/claude/NAME.md between two lines the caller places:
+<!-- cpp-ci: begin NAME --> and <!-- cpp-ci: end NAME -->.
 """
 
 from __future__ import annotations
@@ -134,6 +144,11 @@ README = "README.md"
 README_BEGIN = "<!-- cpp-ci: begin of what renders from .github/cpp-ci.toml -->"
 README_END = "<!-- cpp-ci: end of what renders from .github/cpp-ci.toml -->"
 
+# CLAUDE.md's sections every repository shares, each between a begin and an end marker naming its template.
+CLAUDE_MD = "CLAUDE.md"
+SECTION_MARKER = re.compile(r"^<!-- cpp-ci: (begin|end) ([a-z0-9-]+) -->$", re.M)
+SECTIONS = pathlib.Path(__file__).resolve().parent / "templates/claude"
+
 # The README's ladders, a row each: platform, compiler, standard library, toolchain family and stub.
 TOOLCHAIN_ROWS = [
     ("Linux", "GCC", "libstdc++", "gcc", "gcc"),
@@ -147,7 +162,7 @@ TOOLCHAIN_ROWS = [
 
 RUNGS = ["stable", "qualification", "development"]
 
-SHARED_UNBUILT = [r"\.md$", r"^LICENSE_1_0\.txt$", r"^doc/", r"^tools/", r"^mkdocs\.yml$", r"^\.clang-format$", r"^\.git-blame-ignore-revs$", r"^\.github/cpp-ci\.toml$"]
+SHARED_UNBUILT = [r"\.md$", r"^LICENSE_1_0\.txt$", r"^doc/", r"^tools/", r"^mkdocs\.yml$", r"^\.clang-format$", r"^\.git-blame-ignore-revs$", r"^\.github/cpp-ci\.toml$", r"^\.claude/"]
 
 
 def comment(text: str, indent: int) -> str:
@@ -179,6 +194,12 @@ class Renderer:
         self.readme_spec = manifest.get("readme", {})
         if self.readme_spec and not re.fullmatch(r"[\w.-]+/[\w.-]+", str(self.readme_spec.get("repository", ""))):
             raise ManifestError(f"{MANIFEST}: [readme] needs repository as owner/name")
+        self.repository = str(manifest.get("repository") or self.readme_spec.get("repository") or "rhalbersma/" + manifest["prefix"].lower().replace("_", "-"))
+        if not re.fullmatch(r"[\w.-]+/[\w.-]+", self.repository):
+            raise ManifestError(f"{MANIFEST}: repository is owner/name, not {self.repository!r}")
+        self.gitignore = manifest.get("gitignore", [])
+        if not isinstance(self.gitignore, list) or not all(isinstance(line, str) for line in self.gitignore):
+            raise ManifestError(f"{MANIFEST}: gitignore is a list of patterns")
         for name in self.ladders:
             if name not in LADDERS:
                 raise ManifestError(f"{MANIFEST}: [ladders.{name}] names no ladder; the ladders are {', '.join(LADDERS)}")
@@ -579,9 +600,94 @@ class Renderer:
         after = rest.split(README_END, 1)[1]
         return f"{before}{README_BEGIN}\n\n{self.readme_tables()}\n{README_END}{after}"
 
+    def enqueue_sh(self) -> str:
+        out = self.script_header("Queues this branch for CI with the CI steward, through cpp-ci's tools/enqueue.py at the pinned commit, once tools/ci-local.sh has passed every leg on HEAD: it pushes the branch and comments on the CI queue issue, and prints the steward's session to wake. --depends names what the entry waits on, --dry-run checks without pushing.")
+        out += ('cpp_ci="$("${root}/tools/cpp-ci.sh")"\n'
+                'exec python3 -I "${cpp_ci}/tools/enqueue.py" --caller "${root}" "$@"\n')
+        return out
+
+    def session_start_sh(self) -> str:
+        out = self.script_header("A Claude Code cloud session's SessionStart hook: installs what CI builds with, through tools/setup-toolchain.sh, so the session starts on the stable rung rather than on the image's own compilers. The script is idempotent, and its output goes to a log, not into the session.", root=False)
+        out += ('if [ "${CLAUDE_CODE_REMOTE:-}" != "true" ]; then\n'
+                '        exit 0\n'
+                'fi\n\n'
+                'log=/tmp/cpp-ci-setup-toolchain.log\n'
+                'if ! "${CLAUDE_PROJECT_DIR}/tools/setup-toolchain.sh" > "${log}" 2>&1; then\n'
+                '        echo "tools/setup-toolchain.sh failed; the last lines of ${log}:"\n'
+                '        tail -n 20 "${log}"\n'
+                '        exit 1\n'
+                'fi\n\n'
+                '# CMake, gcovr and the unversioned clang-format come from PyPI into ~/.local/bin.\n'
+                'if [ -n "${CLAUDE_ENV_FILE:-}" ]; then\n'
+                '        echo "export PATH=\\"${HOME:-/root}/.local/bin:\\${PATH}\\"" >> "${CLAUDE_ENV_FILE}"\n'
+                'fi\n'
+                'echo "The toolchain is installed (log: ${log}). tools/ci-local.sh runs CI\'s Linux legs on it, and tools/enqueue.sh queues a branch it passed for CI."\n')
+        return out
+
+    @staticmethod
+    def claude_settings() -> str:
+        hook = {"type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/session-start.sh"}
+        return json.dumps({"hooks": {"SessionStart": [{"hooks": [hook]}]}}, indent=2) + "\n"
+
     def scripts(self) -> dict[str, str]:
         return {"tools/cpp-ci.sh": self.cpp_ci_sh(), "tools/setup-toolchain.sh": self.setup_toolchain_sh(),
-                "tools/ci-local.sh": self.ci_local_sh()}
+                "tools/ci-local.sh": self.ci_local_sh(), "tools/enqueue.sh": self.enqueue_sh(),
+                ".claude/hooks/session-start.sh": self.session_start_sh(), ".claude/settings.json": self.claude_settings()}
+
+    # ---------------------------------------------------------------- the files every caller shares
+
+    def license_header(self) -> str:
+        return (f"#          Copyright Rein Halbersma {self.m['copyright']}.\n"
+                "# Distributed under the Boost Software License, Version 1.0.\n"
+                "#    (See accompanying file LICENSE_1_0.txt or copy at\n"
+                "#          http://www.boost.org/LICENSE_1_0.txt)\n\n")
+
+    def template(self, name: str) -> str:
+        return (self.cpp_ci / ".github/actions/audit/templates" / name).read_text(encoding="utf-8")
+
+    def security_md(self) -> str:
+        return ("# Security Policy\n\n## Reporting a Vulnerability\n\n"
+                "If you discover a security vulnerability in this project, please report it privately\n"
+                f"using [GitHub Security Advisories](https://github.com/{self.repository}/security/advisories/new)\n"
+                "rather than opening a public issue.\n\n"
+                "This project is maintained by a single volunteer on a reasonable-effort basis.\n"
+                "As such, please allow at least 90 days to work on a fix before public disclosure.\n")
+
+    def dependabot_yml(self) -> str:
+        return self.license_header() + ("version: 2\nupdates:\n  - package-ecosystem: github-actions\n    directory: /\n    schedule:\n      interval: monthly\n"
+                                        "    # One PR per cycle. Not just for quiet: github/codeql-action's init and\n"
+                                        "    # analyze are separate dependencies that must move together, and a PR\n"
+                                        "    # bumping either alone fails with a configuration-version mismatch.\n"
+                                        "    groups:\n      actions:\n        patterns:\n          - \"*\"\n")
+
+    def codecov_yml(self) -> str:
+        spec = self.jobs.get("coverage", {}).get("with", "")
+        floors = [int(value) for value in re.findall(r"^fail_under_(?:line|branch): *(\d+)", spec, re.M)]
+        complete = len(floors) == 2 and min(floors) == 100
+        if complete:
+            why = ("Mirrors the Coverage workflow's gate of 100% line and 100% branch coverage: the whole project and every patch "
+                   "stay at 100%, with zero tolerance, so Codecov's statuses are a second gate that branch protection can require.")
+        else:
+            why = ("Holds the 100% bar as the destination while the Coverage workflow's fail_under_line and fail_under_branch ratchet "
+                   "toward it: the statuses stay informational until both thresholds reach 100, as a blocking 100% would fail every pull request.")
+        flag = "" if complete else "        informational: true\n"
+        return (self.license_header() + comment(why, 0) + "coverage:\n  status:\n"
+                "    project:\n      default:\n        target: 100%\n        threshold: 0%\n" + flag +
+                "    patch:\n      default:\n        target: 100%\n        threshold: 0%\n" + flag + "\ncomment: false\n")
+
+    def gitignore_text(self) -> str:
+        out = self.license_header() + "/build/\n/.vscode/\n\n"
+        out += "# Written into the source tree by the Coverage workflow and by a local gcovr run.\n/coverage.txt\n/coverage.xml\n\n"
+        out += "# Written by Python beside a script it imports or compiles.\n__pycache__/\n"
+        if self.gitignore:
+            out += f"\n# This repository's own, from {MANIFEST}.\n" + "".join(line + "\n" for line in self.gitignore)
+        return out
+
+    def shared(self) -> dict[str, str]:
+        return {"SECURITY.md": self.security_md(), ".gitignore": self.gitignore_text(),
+                ".github/dependabot.yml": self.dependabot_yml(), ".github/codecov.yml": self.codecov_yml(),
+                ".clang-format": self.license_header() + self.template("clang-format"),
+                "tools/mkdocs-requirements.txt": self.license_header() + self.template("mkdocs-requirements.txt")}
 
     # ---------------------------------------------------------------- everything
 
@@ -597,6 +703,29 @@ class Renderer:
                 if line.lstrip().startswith("#") and len(line) > WIDTH:
                     raise ManifestError(f"{MANIFEST}: a comment in {name} runs past {WIDTH} columns: {line.strip()}")
         return out
+
+
+def sections(current: str, where: str = CLAUDE_MD) -> str:
+    """The text with each shared section rendered from its template between its two markers, which the file places."""
+    out, at, open_name = [], 0, None
+    for marker in SECTION_MARKER.finditer(current):
+        kind, name = marker.groups()
+        if kind == "begin":
+            if open_name is not None:
+                raise ManifestError(f"{where}: section {name} begins inside section {open_name}")
+            if not (SECTIONS / f"{name}.md").is_file():
+                raise ManifestError(f"{where}: no shared section {name}; cpp-ci has {', '.join(sorted(path.stem for path in SECTIONS.glob('*.md')))}")
+            out.append(current[at:marker.end()])
+            open_name = name
+        else:
+            if open_name != name:
+                raise ManifestError(f"{where}: section {name} ends where {open_name or 'no section'} is open")
+            out.append("\n" + (SECTIONS / f"{name}.md").read_text(encoding="utf-8") + marker.group(0))
+            open_name = None
+        at = marker.end()
+    if open_name is not None:
+        raise ManifestError(f"{where}: section {open_name} has no end marker")
+    return "".join(out) + current[at:]
 
 
 def load(root: pathlib.Path) -> dict:
@@ -621,11 +750,18 @@ def main(argv: list[str] | None = None) -> int:
     except ManifestError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
-    files = {f".github/workflows/{name}": text for name, text in rendered.items()} | renderer.scripts()
+    files = {f".github/workflows/{name}": text for name, text in rendered.items()} | renderer.scripts() | renderer.shared()
     if renderer.readme_spec:
         readme = args.root / README
         try:
             files[README] = renderer.readme(readme.read_text(encoding="utf-8") if readme.is_file() else "")
+        except ManifestError as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 1
+    claude_md = args.root / CLAUDE_MD
+    if claude_md.is_file():
+        try:
+            files[CLAUDE_MD] = sections(claude_md.read_text(encoding="utf-8"))
         except ManifestError as error:
             print(f"error: {error}", file=sys.stderr)
             return 1

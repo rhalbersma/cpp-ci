@@ -218,7 +218,10 @@ jobs:
           "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r .github/scripts/requirements.txt
 
       - name: Run the local runner's unit tests
-        run: '"$RUNNER_TEMP/venv/bin/python" -I tools/test_ci_local.py -v'
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/venv/bin/python" -I tools/test_ci_local.py -v
+          "$RUNNER_TEMP/venv/bin/python" -I tools/test_enqueue.py -v
 
   # tools/setup-toolchain.sh, the local install of what the workflows build
   # with, on a fresh runner as a developer runs it: every compiler and tool it
