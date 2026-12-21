@@ -140,8 +140,14 @@ install_trunk() {
         sudo dpkg -i gcc-latest.deb || sudo timeout --kill-after=30s 20m apt-get install -f -y
 
         if [ "$SYMLINK_BINARIES" = "true" ]; then
-                sudo ln -sf /opt/gcc-latest/bin/gcc        "/usr/bin/gcc-${VERSION}"
-                sudo ln -sf /opt/gcc-latest/bin/g++        "/usr/bin/g++-${VERSION}"
+                # The snapshot is built with GCC's development checking, which more than doubles a compile against a
+                # release; -fno-checking turns its runtime half off, and only a rebuild could drop the rest.
+                for driver in gcc g++; do
+                        sudo rm -f "/usr/bin/${driver}-${VERSION}"
+                        printf '#!/bin/sh\nexec /opt/gcc-latest/bin/%s -fno-checking "$@"\n' "${driver}" \
+                                | sudo tee "/usr/bin/${driver}-${VERSION}" > /dev/null
+                        sudo chmod 755 "/usr/bin/${driver}-${VERSION}"
+                done
                 sudo ln -sf /opt/gcc-latest/bin/gcov       "/usr/bin/gcov-${VERSION}"
                 sudo ln -sf /opt/gcc-latest/bin/gcov-dump  "/usr/bin/gcov-dump-${VERSION}"
                 sudo ln -sf /opt/gcc-latest/bin/gcov-tool  "/usr/bin/gcov-tool-${VERSION}"

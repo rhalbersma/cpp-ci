@@ -95,6 +95,18 @@ on:
         type: boolean
         required: false
         default: false
+      build_targets:
+        description: >
+          Extended regular expression over the build's targets: only those it
+          matches are built, and so analyzed. The default takes the per-header
+          self-sufficiency units, one translation unit per public header, as
+          codeql.yml does: the library's own code, where the test suite repeats
+          those headers in hundreds of units and multiplies the analysis.
+          Templates are analyzed where those units instantiate them. Empty
+          builds everything.
+        type: string
+        required: false
+        default: '^header\.'
       cmake_args:
         description: Extra -D arguments for the configure step.
         type: string
@@ -326,8 +338,21 @@ jobs:
         shell: bash
         env:
           BUILD_TYPE: ${{ inputs.build_type }}
+          TARGETS: ${{ inputs.build_targets }}
         run: |
-          cmake --build build --config "$BUILD_TYPE" -v 2>&1 \
+          # The Visual Studio generator writes a project per target, named after it.
+          target_args=()
+          if [ -n "$TARGETS" ]; then
+            shopt -s globstar nullglob
+            mapfile -t targets < <(for project in build/**/*.vcxproj; do basename "$project" .vcxproj; done | grep -E -- "$TARGETS" || true)
+            if [ "${#targets[@]}" -eq 0 ]; then
+              echo "::error::no target matches build_targets '$TARGETS'"
+              exit 1
+            fi
+            echo "Analyzing ${#targets[@]} targets matching $TARGETS"
+            target_args=(--target "${targets[@]}")
+          fi
+          cmake --build build --config "$BUILD_TYPE" "${target_args[@]}" -v 2>&1 \
             | tee msvc-analyze-report.txt
 
       - name: Publish the analysis summary

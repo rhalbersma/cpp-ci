@@ -329,7 +329,7 @@ that suite.
 | The caller's test suite | Workflows |
 | :---------------------- | :-------- |
 | Configured, built and run under `ctest` | the six ladder workflows, `emscripten.yml`, `s390x.yml`, `sanitizers.yml`, `coverage.yml` |
-| Configured and built, not run | `codeql.yml` (its per-header units only), `msvc-analyze.yml` |
+| Configured and built, not run | `codeql.yml` and `msvc-analyze.yml`, their per-header units only |
 | Configured off; a consumer built instead | `consumption.yml` |
 | Configured for a compile database only | `clang-tidy.yml` |
 | Not configured at all | `clang-format.yml`, `actionlint.yml`, `scorecard.yml`, `compile-budget.yml`, `pages.yml` (an MkDocs site, built strict and deployed from main), `audit.yml` (the audit action) |
@@ -1110,7 +1110,7 @@ caller rather than this repository.
 | :----- | :------ |
 | `toolchain` | Resolve rungs to compilers: one rung, or a whole strategy matrix |
 | `apt-retry` | Set the retry key apt actually reads, and drop the image's unused Microsoft source, once per job |
-| `install-gcc` | A GCC release from the toolchain PPA, or from the Launchpad librarian when the PPA's mirror is down; or the trunk snapshot. The one script CI and a local install share |
+| `install-gcc` | A GCC release from the toolchain PPA, or from the Launchpad librarian when the PPA's mirror is down; or the trunk snapshot, whose drivers pass `-fno-checking`. The one script CI and a local install share |
 | `install-clang` | A Clang from apt.llvm.org, optionally with libc++, clang-format and clang-tidy. The one script CI and a local install share |
 | `install-android-ndk` | One Android NDK release from Google, checked against its published SHA-1, for every API level |
 | `vcpkg-setup` | Check out and bootstrap vcpkg at this repository's pinned commit, in place of the runner image's |
