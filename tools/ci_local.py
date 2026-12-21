@@ -41,7 +41,8 @@ gcc_ladder, clang_ladder and clang-tidy stubs.
 
 Legs run cheapest first: actionlint and format, the checks, the suite legs at the stable tier, the caller's own legs
 after them, the suite legs at the other tiers, clang-tidy, coverage, the sanitizers, then consumption. The run stops at the first leg that fails unless --keep-going,
-and ends with one line per leg. Each leg builds in <out>/<leg> and logs to <out>/<leg>.log, and a second run reuses
+and ends with one line per leg. A run of every leg that passes on a clean tree records HEAD in the checkout's git
+directory, at cpp-ci/ci-local-green, which tools/enqueue.py checks before it queues the branch for CI. Each leg builds in <out>/<leg> and logs to <out>/<leg>.log, and a second run reuses
 the build tree, as an incremental build; delete it for a clean one.
 
 --deps picks where a caller's vcpkg.json dependencies come from, CI_LOCAL_DEPS where the flag is not given. vcpkg, the
@@ -100,6 +101,7 @@ SINGLE = {"actionlint": "actionlint", "clang-format": "format", "coverage": "cov
 MODELS = ("find_package", "add_subdirectory", "fetch_content")
 BINARY_SOURCES = "clear;default,readwrite"
 DEPS = ("vcpkg", "system")
+GREEN_STAMP = "cpp-ci/ci-local-green"
 DEFAULT_PREFIX = "/usr/local"
 
 # Run order: the cheapest checks first, so a slip fails in seconds rather than after an hour of compiling. A leg's
@@ -844,6 +846,34 @@ def run(ctx, legs, keep_going):
     return 1 if failed else 0
 
 
+def clean_head(caller):
+    """The caller's HEAD where its tree has nothing uncommitted or untracked, else None."""
+    git = ["git", "-C", str(caller)]
+    status = subprocess.run([*git, "status", "--porcelain"], capture_output=True, text=True, check=False)
+    head = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True, check=False)
+    if status.returncode != 0 or head.returncode != 0 or status.stdout.strip():
+        return None
+    return head.stdout.strip()
+
+
+def green_stamp(caller):
+    """Where a full green run records the commit it passed on: in the checkout's own git directory, never committed."""
+    path = subprocess.run(["git", "-C", str(caller), "rev-parse", "--path-format=absolute", "--git-path", GREEN_STAMP],
+                          capture_output=True, text=True, check=False)
+    return Path(path.stdout.strip()) if path.returncode == 0 and path.stdout.strip() else None
+
+
+def record_green(caller, head):
+    """After every leg passed: records head when the tree is still clean at it, for tools/enqueue.py to check."""
+    stamp = green_stamp(caller)
+    if head is None or stamp is None or clean_head(caller) != head:
+        print("not recorded as green: the tree had uncommitted changes, or HEAD moved during the run", file=sys.stderr)
+        return
+    stamp.parent.mkdir(parents=True, exist_ok=True)
+    stamp.write_text(f"{head}\n", encoding="utf-8")
+    print(f"recorded {head[:7]} as green in {stamp}")
+
+
 def deps_mode(flag, environ=os.environ):
     """--deps where given, else CI_LOCAL_DEPS, else vcpkg."""
     mode = flag or environ.get("CI_LOCAL_DEPS") or "vcpkg"
@@ -888,7 +918,12 @@ def main(argv=None):
                   file=sys.stderr)
         elif not ctx.system() and not Path(ctx.toolchain_file()).is_file():
             print(f"warning: no vcpkg in {ctx.vcpkg_root}: run tools/setup-toolchain.sh, or set VCPKG_ROOT", file=sys.stderr)
-    return run(ctx, chosen, args.keep_going)
+    full = not (args.quick or args.stable or args.legs)
+    head = clean_head(caller) if full else None
+    status = run(ctx, chosen, args.keep_going)
+    if full and status == 0:
+        record_green(caller, head)
+    return status
 
 
 if __name__ == "__main__":

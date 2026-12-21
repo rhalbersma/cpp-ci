@@ -39,9 +39,11 @@ The manifest's keys:
   [setup]        requirements: the caller's pip requirement files, hash-pinned, for tools/setup-toolchain.sh; boost:
                  the Boost libraries it builds, as hash2,test; apt: Ubuntu packages of the caller's own
 
-Beside the stubs, the three scripts every caller runs locally render from the manifest too: tools/cpp-ci.sh, which
-checks out cpp-ci at the pin, tools/setup-toolchain.sh, which installs CI's toolchain through it, and
-tools/ci-local.sh, which runs CI's Linux legs through cpp-ci's tools/ci_local.py.
+Beside the stubs, the scripts every caller runs locally render from the manifest too: tools/cpp-ci.sh, which checks
+out cpp-ci at the pin, tools/setup-toolchain.sh, which installs CI's toolchain through it, tools/ci-local.sh, which
+runs CI's Linux legs through cpp-ci's tools/ci_local.py, and tools/enqueue.sh, which queues a branch those legs passed
+for the CI steward through tools/enqueue.py. So do .claude/settings.json and .claude/hooks/session-start.sh, which
+run setup-toolchain.sh when a Claude Code cloud session starts.
   [own.W]        a workflow of the caller's own; canary = true has the canary dispatch it
   [readme]       repository: the caller's owner/name, for its badges; msvc_floor: the oldest MSVC 2022 it supports, as
                  17.11. With it, the README's CI tables render between two marker lines the caller places in README.md
@@ -147,7 +149,7 @@ TOOLCHAIN_ROWS = [
 
 RUNGS = ["stable", "qualification", "development"]
 
-SHARED_UNBUILT = [r"\.md$", r"^LICENSE_1_0\.txt$", r"^doc/", r"^tools/", r"^mkdocs\.yml$", r"^\.clang-format$", r"^\.git-blame-ignore-revs$", r"^\.github/cpp-ci\.toml$"]
+SHARED_UNBUILT = [r"\.md$", r"^LICENSE_1_0\.txt$", r"^doc/", r"^tools/", r"^mkdocs\.yml$", r"^\.clang-format$", r"^\.git-blame-ignore-revs$", r"^\.github/cpp-ci\.toml$", r"^\.claude/"]
 
 
 def comment(text: str, indent: int) -> str:
@@ -579,9 +581,39 @@ class Renderer:
         after = rest.split(README_END, 1)[1]
         return f"{before}{README_BEGIN}\n\n{self.readme_tables()}\n{README_END}{after}"
 
+    def enqueue_sh(self) -> str:
+        out = self.script_header("Queues this branch for CI with the CI steward, through cpp-ci's tools/enqueue.py at the pinned commit, once tools/ci-local.sh has passed every leg on HEAD: it pushes the branch and comments on the CI queue issue, and prints the steward's session to wake. --depends names what the entry waits on, --dry-run checks without pushing.")
+        out += ('cpp_ci="$("${root}/tools/cpp-ci.sh")"\n'
+                'exec python3 -I "${cpp_ci}/tools/enqueue.py" --caller "${root}" "$@"\n')
+        return out
+
+    def session_start_sh(self) -> str:
+        out = self.script_header("A Claude Code cloud session's SessionStart hook: installs what CI builds with, through tools/setup-toolchain.sh, so the session starts on the stable rung rather than on the image's own compilers. The script is idempotent, and its output goes to a log, not into the session.", root=False)
+        out += ('if [ "${CLAUDE_CODE_REMOTE:-}" != "true" ]; then\n'
+                '        exit 0\n'
+                'fi\n\n'
+                'log=/tmp/cpp-ci-setup-toolchain.log\n'
+                'if ! "${CLAUDE_PROJECT_DIR}/tools/setup-toolchain.sh" > "${log}" 2>&1; then\n'
+                '        echo "tools/setup-toolchain.sh failed; the last lines of ${log}:"\n'
+                '        tail -n 20 "${log}"\n'
+                '        exit 1\n'
+                'fi\n\n'
+                '# CMake, gcovr and the unversioned clang-format come from PyPI into ~/.local/bin.\n'
+                'if [ -n "${CLAUDE_ENV_FILE:-}" ]; then\n'
+                '        echo "export PATH=\\"${HOME:-/root}/.local/bin:\\${PATH}\\"" >> "${CLAUDE_ENV_FILE}"\n'
+                'fi\n'
+                'echo "The toolchain is installed (log: ${log}). tools/ci-local.sh runs CI\'s Linux legs on it, and tools/enqueue.sh queues a branch it passed for CI."\n')
+        return out
+
+    @staticmethod
+    def claude_settings() -> str:
+        hook = {"type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/session-start.sh"}
+        return json.dumps({"hooks": {"SessionStart": [{"hooks": [hook]}]}}, indent=2) + "\n"
+
     def scripts(self) -> dict[str, str]:
         return {"tools/cpp-ci.sh": self.cpp_ci_sh(), "tools/setup-toolchain.sh": self.setup_toolchain_sh(),
-                "tools/ci-local.sh": self.ci_local_sh()}
+                "tools/ci-local.sh": self.ci_local_sh(), "tools/enqueue.sh": self.enqueue_sh(),
+                ".claude/hooks/session-start.sh": self.session_start_sh(), ".claude/settings.json": self.claude_settings()}
 
     # ---------------------------------------------------------------- everything
 

@@ -9,6 +9,7 @@ checkout with inputs that workflow declares, the manifest's errors, and the chec
 
 import contextlib
 import io
+import json
 import pathlib
 import re
 import sys
@@ -212,6 +213,10 @@ class Check(unittest.TestCase):
             self.assertIn('"") boost=(--boost hash2,test) ;;', setup)
             self.assertIn('--requirements "${root}/tools/mkdocs-requirements.txt"', setup)
             self.assertIn("tools/ci_local.py", (root / "tools/ci-local.sh").read_text(encoding="utf-8"))
+            self.assertIn("tools/enqueue.py", (root / "tools/enqueue.sh").read_text(encoding="utf-8"))
+            self.assertTrue((root / ".claude/hooks/session-start.sh").stat().st_mode & 0o111)
+            settings = json.loads((root / ".claude/settings.json").read_text(encoding="utf-8"))
+            self.assertEqual(settings["hooks"]["SessionStart"][0]["hooks"][0]["command"], "$CLAUDE_PROJECT_DIR/.claude/hooks/session-start.sh")
             (root / "tools/ci-local.sh").chmod(0o644)
             status, err = self.run_main(root)
             self.assertEqual(status, 1)
