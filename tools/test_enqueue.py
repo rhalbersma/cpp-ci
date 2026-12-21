@@ -55,6 +55,7 @@ class Checks(unittest.TestCase):
         with self.assertRaises(enqueue.Refusal):
             enqueue.repository("https://example.com/o/r")
         self.assertEqual(enqueue.steward("The queue.\nsteward: session_01Ab\n"), "session_01Ab")
+        self.assertEqual(enqueue.steward("Intro.\n\n**Steward session:** `session_01XzkX`\n"), "session_01XzkX")
         self.assertIsNone(enqueue.steward("no steward yet"))
 
 

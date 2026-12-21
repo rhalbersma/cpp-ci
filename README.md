@@ -1073,8 +1073,9 @@ pushes the branch, which runs no CI by itself, and comments on the open issue
 titled `CI queue` in this repository, or in the one `CPP_CI_QUEUE` names: the
 repository, branch, sha, the worker's session from
 `CLAUDE_CODE_REMOTE_SESSION_ID`, and what the entry depends on. A comment wakes
-no session, so it ends by printing the steward's session, from the issue body's
-line `steward: session_...`, for the worker to wake with `send_message`.
+no session, so it ends by printing the steward's session, from the first line
+of the issue body that starts with the word steward, for the worker to wake
+with `send_message`.
 
 A caller's `.claude/settings.json` and `.claude/hooks/session-start.sh` render
 from the manifest too, so every Claude Code cloud session on a caller starts
