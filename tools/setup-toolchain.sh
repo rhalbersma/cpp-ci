@@ -107,7 +107,9 @@ if [ "${stable_only}" -eq 0 ]; then
         clang_rungs+=(qualification development)
 fi
 
-codename="$(. /etc/os-release && echo "${VERSION_CODENAME}")"
+# The Ubuntu release the apt sources are named for: a derivative such as Linux Mint names its own release in
+# VERSION_CODENAME and the Ubuntu one it is built on in UBUNTU_CODENAME.
+codename="$(. /etc/os-release && echo "${UBUNTU_CODENAME:-${VERSION_CODENAME}}")"
 
 # Writes the file only when its content would change, and reports whether it did.
 write_if_changed() {
