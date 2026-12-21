@@ -224,10 +224,14 @@ if [ -n "${gcc_trunk}" ]; then
                 rm -rf "${snapshot}"
                 [ -z "${snapshot_etag}" ] || printf '%s\n' "${snapshot_etag}" | $SUDO tee "${snapshot_etag_file}" > /dev/null
         fi
-        for tool in gcc g++ gcov; do
-                [ "$(readlink "/usr/bin/${tool}-${gcc_trunk}")" = "/opt/gcc-latest/bin/${tool}" ] \
-                        || $SUDO ln -sf "/opt/gcc-latest/bin/${tool}" "/usr/bin/${tool}-${gcc_trunk}"
+        # The drivers turn off the snapshot's runtime checking, as the development rung's install does.
+        for driver in gcc g++; do
+                [ ! -L "/usr/bin/${driver}-${gcc_trunk}" ] || $SUDO rm -f "/usr/bin/${driver}-${gcc_trunk}"
+                write_if_changed "/usr/bin/${driver}-${gcc_trunk}" "$(printf '#!/bin/sh\nexec /opt/gcc-latest/bin/%s -fno-checking "$@"' "${driver}")" || true
+                $SUDO chmod 755 "/usr/bin/${driver}-${gcc_trunk}"
         done
+        [ "$(readlink "/usr/bin/gcov-${gcc_trunk}")" = "/opt/gcc-latest/bin/gcov" ] \
+                || $SUDO ln -sf /opt/gcc-latest/bin/gcov "/usr/bin/gcov-${gcc_trunk}"
         if write_if_changed /etc/ld.so.conf.d/gcc-latest.conf "$(printf '%s\n' /opt/gcc-latest/lib /opt/gcc-latest/lib64)"; then
                 $SUDO ldconfig
         fi
