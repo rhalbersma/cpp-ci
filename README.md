@@ -299,6 +299,15 @@ the manifest's `gitignore` list. The repository's name comes from `[readme]`,
 else from the prefix, lowered and hyphenated, else from a top-level
 `repository`.
 
+`CLAUDE.md` keeps its own text, and each section the repositories share
+renders between two lines the caller places, `<!-- cpp-ci: begin NAME -->` and
+`<!-- cpp-ci: end NAME -->`, from
+[`templates/claude/NAME.md`](.github/actions/audit/templates/claude): the CI
+queue, comments, trailing return types, one order for a type's parts, what the
+language already says, and `[[nodiscard]]`. The audit fails on a section that
+drifted, a name with no template and a marker without its pair, and cpp-ci's
+own `CLAUDE.md` renders its CI queue from the same template.
+
 A manifest with a `[readme]` table has its README's CI tables rendered too,
 between two marker lines the caller places in `README.md`, and the audit fails
 on a README whose tables differ. The first table holds the ladders, a row per

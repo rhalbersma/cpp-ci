@@ -266,6 +266,33 @@ class Check(unittest.TestCase):
         tables = renderer(manifest).readme_tables()
         self.assertRegex(tables, r"\| iOS \| Apple Clang \| libc\+\+ \| Xcode [^,|]+, [^,|]+ \| iOS 26, 27, in the Simulator \|")
 
+    def test_the_shared_claude_md_sections_render_between_their_markers(self):
+        own = "# CLAUDE.md\n\n## Our own\n\nKept.\n\n"
+        placed = own + "<!-- cpp-ci: begin ci-queue -->\nDRIFTED TEXT\n<!-- cpp-ci: end ci-queue -->\n\n## Also ours\n"
+        rendered = stubs.sections(placed)
+        self.assertTrue(rendered.startswith(own + "<!-- cpp-ci: begin ci-queue -->\n## CI queue\n"))
+        self.assertTrue(rendered.endswith(".\n<!-- cpp-ci: end ci-queue -->\n\n## Also ours\n"))
+        self.assertNotIn("DRIFTED TEXT", rendered)
+        self.assertEqual(stubs.sections(rendered), rendered)
+        self.assertEqual(stubs.sections(own), own)
+        for broken, message in [("<!-- cpp-ci: begin nonesuch -->\n<!-- cpp-ci: end nonesuch -->\n", "no shared section nonesuch"),
+                                ("<!-- cpp-ci: begin comments -->\n", "comments has no end marker"),
+                                ("<!-- cpp-ci: end comments -->\n", "ends where no section is open"),
+                                ("<!-- cpp-ci: begin comments -->\n<!-- cpp-ci: begin nodiscard -->\n", "nodiscard begins inside section comments")]:
+            with self.assertRaisesRegex(stubs.ManifestError, message):
+                stubs.sections(broken)
+
+    def test_every_shared_section_is_one_heading_and_cpp_cis_own_claude_md_is_current(self):
+        for template in stubs.SECTIONS.glob("*.md"):
+            text = template.read_text(encoding="utf-8")
+            self.assertRegex(text, r"\A## [^\n]+\n\n", template.name)
+            self.assertNotIn("\n## ", text[3:], template.name)
+            self.assertTrue(text.endswith(".\n") or text.endswith("```\n"), template.name)
+        own = stubs.CPP_CI / stubs.CLAUDE_MD
+        current = own.read_text(encoding="utf-8")
+        self.assertIn("<!-- cpp-ci: begin ci-queue -->", current)
+        self.assertEqual(stubs.sections(current), current)
+
     def test_a_missing_manifest_fails(self):
         with tempfile.TemporaryDirectory() as directory:
             self.assertEqual(self.run_main(pathlib.Path(directory))[0], 1)

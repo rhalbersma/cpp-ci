@@ -52,7 +52,9 @@ for the CI steward through tools/enqueue.py. So do .claude/settings.json and .cl
 run setup-toolchain.sh when a Claude Code cloud session starts. So do the files every caller shares word for word but
 for its name, its years and its coverage: SECURITY.md, .gitignore, .clang-format, .github/dependabot.yml,
 .github/codecov.yml, whose statuses are informational until [jobs.coverage] holds both floors at 100, and
-tools/mkdocs-requirements.txt, from the templates beside this script.
+tools/mkdocs-requirements.txt, from the templates beside this script. CLAUDE.md keeps its own text, and each
+section every repository shares renders from templates/claude/NAME.md between two lines the caller places:
+<!-- cpp-ci: begin NAME --> and <!-- cpp-ci: end NAME -->.
 """
 
 from __future__ import annotations
@@ -141,6 +143,11 @@ CHECKS = ["actionlint", "audit", "canary", "changes", "claims", "clang-format", 
 README = "README.md"
 README_BEGIN = "<!-- cpp-ci: begin of what renders from .github/cpp-ci.toml -->"
 README_END = "<!-- cpp-ci: end of what renders from .github/cpp-ci.toml -->"
+
+# CLAUDE.md's sections every repository shares, each between a begin and an end marker naming its template.
+CLAUDE_MD = "CLAUDE.md"
+SECTION_MARKER = re.compile(r"^<!-- cpp-ci: (begin|end) ([a-z0-9-]+) -->$", re.M)
+SECTIONS = pathlib.Path(__file__).resolve().parent / "templates/claude"
 
 # The README's ladders, a row each: platform, compiler, standard library, toolchain family and stub.
 TOOLCHAIN_ROWS = [
@@ -698,6 +705,29 @@ class Renderer:
         return out
 
 
+def sections(current: str, where: str = CLAUDE_MD) -> str:
+    """The text with each shared section rendered from its template between its two markers, which the file places."""
+    out, at, open_name = [], 0, None
+    for marker in SECTION_MARKER.finditer(current):
+        kind, name = marker.groups()
+        if kind == "begin":
+            if open_name is not None:
+                raise ManifestError(f"{where}: section {name} begins inside section {open_name}")
+            if not (SECTIONS / f"{name}.md").is_file():
+                raise ManifestError(f"{where}: no shared section {name}; cpp-ci has {', '.join(sorted(path.stem for path in SECTIONS.glob('*.md')))}")
+            out.append(current[at:marker.end()])
+            open_name = name
+        else:
+            if open_name != name:
+                raise ManifestError(f"{where}: section {name} ends where {open_name or 'no section'} is open")
+            out.append("\n" + (SECTIONS / f"{name}.md").read_text(encoding="utf-8") + marker.group(0))
+            open_name = None
+        at = marker.end()
+    if open_name is not None:
+        raise ManifestError(f"{where}: section {open_name} has no end marker")
+    return "".join(out) + current[at:]
+
+
 def load(root: pathlib.Path) -> dict:
     path = root / MANIFEST
     if not path.is_file():
@@ -725,6 +755,13 @@ def main(argv: list[str] | None = None) -> int:
         readme = args.root / README
         try:
             files[README] = renderer.readme(readme.read_text(encoding="utf-8") if readme.is_file() else "")
+        except ManifestError as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 1
+    claude_md = args.root / CLAUDE_MD
+    if claude_md.is_file():
+        try:
+            files[CLAUDE_MD] = sections(claude_md.read_text(encoding="utf-8"))
         except ManifestError as error:
             print(f"error: {error}", file=sys.stderr)
             return 1
