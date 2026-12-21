@@ -39,14 +39,20 @@ The manifest's keys:
   [setup]        requirements: the caller's pip requirement files, hash-pinned, for tools/setup-toolchain.sh; boost:
                  the Boost libraries it builds, as hash2,test; apt: Ubuntu packages of the caller's own
 
+  [own.W]        a workflow of the caller's own; canary = true has the canary dispatch it
+  [readme]       repository: the caller's owner/name, for its badges; msvc_floor: the oldest MSVC 2022 it supports, as
+                 17.11. With it, the README's CI tables render between two marker lines the caller places in README.md
+  repository     the caller's owner/name, where neither [readme] nor the prefix, lowered and hyphenated, gives it
+  gitignore      patterns of the caller's own, appended to the shared .gitignore
+
 Beside the stubs, the scripts every caller runs locally render from the manifest too: tools/cpp-ci.sh, which checks
 out cpp-ci at the pin, tools/setup-toolchain.sh, which installs CI's toolchain through it, tools/ci-local.sh, which
 runs CI's Linux legs through cpp-ci's tools/ci_local.py, and tools/enqueue.sh, which queues a branch those legs passed
 for the CI steward through tools/enqueue.py. So do .claude/settings.json and .claude/hooks/session-start.sh, which
-run setup-toolchain.sh when a Claude Code cloud session starts.
-  [own.W]        a workflow of the caller's own; canary = true has the canary dispatch it
-  [readme]       repository: the caller's owner/name, for its badges; msvc_floor: the oldest MSVC 2022 it supports, as
-                 17.11. With it, the README's CI tables render between two marker lines the caller places in README.md
+run setup-toolchain.sh when a Claude Code cloud session starts. So do the files every caller shares word for word but
+for its name, its years and its coverage: SECURITY.md, .gitignore, .clang-format, .github/dependabot.yml,
+.github/codecov.yml, whose statuses are informational until [jobs.coverage] holds both floors at 100, and
+tools/mkdocs-requirements.txt, from the templates beside this script.
 """
 
 from __future__ import annotations
@@ -181,6 +187,12 @@ class Renderer:
         self.readme_spec = manifest.get("readme", {})
         if self.readme_spec and not re.fullmatch(r"[\w.-]+/[\w.-]+", str(self.readme_spec.get("repository", ""))):
             raise ManifestError(f"{MANIFEST}: [readme] needs repository as owner/name")
+        self.repository = str(manifest.get("repository") or self.readme_spec.get("repository") or "rhalbersma/" + manifest["prefix"].lower().replace("_", "-"))
+        if not re.fullmatch(r"[\w.-]+/[\w.-]+", self.repository):
+            raise ManifestError(f"{MANIFEST}: repository is owner/name, not {self.repository!r}")
+        self.gitignore = manifest.get("gitignore", [])
+        if not isinstance(self.gitignore, list) or not all(isinstance(line, str) for line in self.gitignore):
+            raise ManifestError(f"{MANIFEST}: gitignore is a list of patterns")
         for name in self.ladders:
             if name not in LADDERS:
                 raise ManifestError(f"{MANIFEST}: [ladders.{name}] names no ladder; the ladders are {', '.join(LADDERS)}")
@@ -615,6 +627,61 @@ class Renderer:
                 "tools/ci-local.sh": self.ci_local_sh(), "tools/enqueue.sh": self.enqueue_sh(),
                 ".claude/hooks/session-start.sh": self.session_start_sh(), ".claude/settings.json": self.claude_settings()}
 
+    # ---------------------------------------------------------------- the files every caller shares
+
+    def license_header(self) -> str:
+        return (f"#          Copyright Rein Halbersma {self.m['copyright']}.\n"
+                "# Distributed under the Boost Software License, Version 1.0.\n"
+                "#    (See accompanying file LICENSE_1_0.txt or copy at\n"
+                "#          http://www.boost.org/LICENSE_1_0.txt)\n\n")
+
+    def template(self, name: str) -> str:
+        return (self.cpp_ci / ".github/actions/audit/templates" / name).read_text(encoding="utf-8")
+
+    def security_md(self) -> str:
+        return ("# Security Policy\n\n## Reporting a Vulnerability\n\n"
+                "If you discover a security vulnerability in this project, please report it privately\n"
+                f"using [GitHub Security Advisories](https://github.com/{self.repository}/security/advisories/new)\n"
+                "rather than opening a public issue.\n\n"
+                "This project is maintained by a single volunteer on a reasonable-effort basis.\n"
+                "As such, please allow at least 90 days to work on a fix before public disclosure.\n")
+
+    def dependabot_yml(self) -> str:
+        return self.license_header() + ("version: 2\nupdates:\n  - package-ecosystem: github-actions\n    directory: /\n    schedule:\n      interval: monthly\n"
+                                        "    # One PR per cycle. Not just for quiet: github/codeql-action's init and\n"
+                                        "    # analyze are separate dependencies that must move together, and a PR\n"
+                                        "    # bumping either alone fails with a configuration-version mismatch.\n"
+                                        "    groups:\n      actions:\n        patterns:\n          - \"*\"\n")
+
+    def codecov_yml(self) -> str:
+        spec = self.jobs.get("coverage", {}).get("with", "")
+        floors = [int(value) for value in re.findall(r"^fail_under_(?:line|branch): *(\d+)", spec, re.M)]
+        complete = len(floors) == 2 and min(floors) == 100
+        if complete:
+            why = ("Mirrors the Coverage workflow's gate of 100% line and 100% branch coverage: the whole project and every patch "
+                   "stay at 100%, with zero tolerance, so Codecov's statuses are a second gate that branch protection can require.")
+        else:
+            why = ("Holds the 100% bar as the destination while the Coverage workflow's fail_under_line and fail_under_branch ratchet "
+                   "toward it: the statuses stay informational until both thresholds reach 100, as a blocking 100% would fail every pull request.")
+        flag = "" if complete else "        informational: true\n"
+        return (self.license_header() + comment(why, 0) + "coverage:\n  status:\n"
+                "    project:\n      default:\n        target: 100%\n        threshold: 0%\n" + flag +
+                "    patch:\n      default:\n        target: 100%\n        threshold: 0%\n" + flag + "\ncomment: false\n")
+
+    def gitignore_text(self) -> str:
+        out = self.license_header() + "/build/\n/.vscode/\n\n"
+        out += "# Written into the source tree by the Coverage workflow and by a local gcovr run.\n/coverage.txt\n/coverage.xml\n\n"
+        out += "# Written by Python beside a script it imports or compiles.\n__pycache__/\n"
+        if self.gitignore:
+            out += f"\n# This repository's own, from {MANIFEST}.\n" + "".join(line + "\n" for line in self.gitignore)
+        return out
+
+    def shared(self) -> dict[str, str]:
+        return {"SECURITY.md": self.security_md(), ".gitignore": self.gitignore_text(),
+                ".github/dependabot.yml": self.dependabot_yml(), ".github/codecov.yml": self.codecov_yml(),
+                ".clang-format": self.license_header() + self.template("clang-format"),
+                "tools/mkdocs-requirements.txt": self.license_header() + self.template("mkdocs-requirements.txt")}
+
     # ---------------------------------------------------------------- everything
 
     def rendered_names(self) -> list[str]:
@@ -653,7 +720,7 @@ def main(argv: list[str] | None = None) -> int:
     except ManifestError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
-    files = {f".github/workflows/{name}": text for name, text in rendered.items()} | renderer.scripts()
+    files = {f".github/workflows/{name}": text for name, text in rendered.items()} | renderer.scripts() | renderer.shared()
     if renderer.readme_spec:
         readme = args.root / README
         try:

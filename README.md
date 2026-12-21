@@ -288,6 +288,17 @@ for CI. So do `.claude/settings.json` and its SessionStart hook,
 `.claude/hooks/session-start.sh`, which runs `tools/setup-toolchain.sh` when a
 Claude Code cloud session starts.
 
+So do the files every caller shares word for word but for its name, its
+copyright years and its coverage: `SECURITY.md`, `.gitignore`, `.clang-format`,
+`.github/dependabot.yml`, `.github/codecov.yml` and
+`tools/mkdocs-requirements.txt`, from the templates in
+[`.github/actions/audit/templates`](.github/actions/audit/templates) and the
+manifest. Codecov's statuses are informational until `[jobs.coverage]` holds
+both `fail_under` floors at 100, and a caller's own `.gitignore` patterns go in
+the manifest's `gitignore` list. The repository's name comes from `[readme]`,
+else from the prefix, lowered and hyphenated, else from a top-level
+`repository`.
+
 A manifest with a `[readme]` table has its README's CI tables rendered too,
 between two marker lines the caller places in `README.md`, and the audit fails
 on a README whose tables differ. The first table holds the ladders, a row per

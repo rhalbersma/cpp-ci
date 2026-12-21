@@ -222,6 +222,18 @@ class Check(unittest.TestCase):
             self.assertEqual(status, 1)
             self.assertIn("tools/ci-local.sh is not executable", err)
 
+    def test_the_files_every_caller_shares_render_from_the_manifest(self):
+        shared = renderer().shared()
+        self.assertEqual(sorted(shared), [".clang-format", ".github/codecov.yml", ".github/dependabot.yml", ".gitignore", "SECURITY.md", "tools/mkdocs-requirements.txt"])
+        self.assertIn("https://github.com/rhalbersma/demo/security/advisories/new", shared["SECURITY.md"])
+        self.assertIn("informational: true", shared[".github/codecov.yml"])
+        complete = renderer(MANIFEST + '\n[jobs.coverage]\nwith = """\nfail_under_line: 100\nfail_under_branch: 100\n"""\n').shared()
+        self.assertNotIn("informational", complete[".github/codecov.yml"])
+        own = renderer(MANIFEST.replace('release = "v9.9.9"', 'release = "v9.9.9"\nrepository = "someone/other"\ngitignore = ["/data/"]')).shared()
+        self.assertIn("https://github.com/someone/other/security", own["SECURITY.md"])
+        self.assertTrue(own[".gitignore"].endswith("/data/\n"))
+        self.assertIn("IndentWidth: 8", shared[".clang-format"])
+
     def test_the_readme_tables_render_between_the_markers_and_a_drifted_cell_fails(self):
         readme = f"# Demo\n\nWe test:\n\n{stubs.README_BEGIN}\nan old table\n{stubs.README_END}\n\nMore prose.\n"
         with tempfile.TemporaryDirectory() as directory:
