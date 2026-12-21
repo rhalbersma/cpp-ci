@@ -113,7 +113,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@389d30fac5464828f67940d2ba1306b91ad74488
+      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@df8f328eb7b278ca39ee227003b00dc99b77bc8e
 
       # From the image's own archive, so no source is added. A package counts
       # as available only where its own name heads apt-cache policy with an
@@ -168,7 +168,7 @@ jobs:
       # the tests share one compiler, one libstdc++ and one emulator.
       - name: Locate the overlay triplets
         id: overlay
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-overlay@389d30fac5464828f67940d2ba1306b91ad74488
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-overlay@df8f328eb7b278ca39ee227003b00dc99b77bc8e
 
       - name: Report toolchain versions
         run: |
@@ -187,10 +187,10 @@ jobs:
 
       # vcpkg at this repository's pin rather than the image's, so every leg resolves the same ports.
       - name: Check out vcpkg at the pinned commit
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@389d30fac5464828f67940d2ba1306b91ad74488
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@df8f328eb7b278ca39ee227003b00dc99b77bc8e
 
       - name: Install the test dependencies
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@389d30fac5464828f67940d2ba1306b91ad74488
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@df8f328eb7b278ca39ee227003b00dc99b77bc8e
         with:
           triplet: ${{ env.TRIPLET }}
           features: ${{ inputs.vcpkg_features }}
