@@ -246,6 +246,11 @@ jobs:
           - mode: every rung
             runner: ubuntu-24.04
             flags: ""
+          # The base of Linux Mint 27, where a developer runs it; the
+          # workflows' own runners stay on 24.04.
+          - mode: every rung
+            runner: ubuntu-26.04
+            flags: ""
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -260,7 +265,8 @@ jobs:
           FLAGS: ${{ matrix.flags }}
         run: |
           set -euo pipefail
-          echo "deb [signed-by=/usr/share/keyrings/llvm.gpg] https://apt.llvm.org/noble/ llvm-toolchain-noble main" \
+          codename="$(. /etc/os-release && echo "$VERSION_CODENAME")"
+          echo "deb [signed-by=/usr/share/keyrings/llvm.gpg] https://apt.llvm.org/${codename}/ llvm-toolchain-${codename} main" \
             | sudo tee /etc/apt/sources.list.d/llvm.list > /dev/null
           read -ra flags <<< "$FLAGS"
           tools/setup-toolchain.sh "${flags[@]}"
