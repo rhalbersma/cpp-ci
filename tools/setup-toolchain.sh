@@ -15,7 +15,7 @@
 #   GCC and Clang at every rung of .github/actions/toolchain/toolchains.json, GCC's development rung as the trunk
 #   snapshot under g++-N; clang-tidy for each Clang; clang-format, LLVM's FileCheck and libc++ at the stable rung alone;
 #   and the stable GCC's 32-bit multilib, for i686 legs;
-#   CMake, from Kitware's apt archive, since the release's is older than the 3.30 the callers require;
+#   CMake, from Kitware's apt archive, a current release as the runners carry, beside the release's 3.28 floor;
 #   gcovr, from .github/actions/install-gcovr/requirements.txt, pinned by hash;
 #   actionlint, at the release the actionlint workflow builds, checked against that release's checksums, outside
 #   --stable;
@@ -171,7 +171,7 @@ missing=()
 for package in "${packages[@]}"; do
         dpkg-query -W -f='${Status}' "${package}" 2>/dev/null | grep -q "install ok installed" || missing+=("${package}")
 done
-# The release's own CMake counts as installed, so a version below the callers' 3.30 counts as missing.
+# The release's CMake 3.28 meets the callers' floor but is not what the runners build with, so below 3.30 counts as missing.
 dpkg --compare-versions "$(dpkg-query -W -f='${Version}' cmake 2>/dev/null)" ge 3.30 || missing+=(cmake)
 # apt-get update exits 0 when a source refuses its index, and apt then reads a package name it has no index for as a
 # pattern: during a 503 brownout on ppa.launchpadcontent.net, "g++-15" installed clang-15 and flang-15 and exited 0.

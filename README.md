@@ -910,7 +910,7 @@ repository pins, read from where the workflows read them: GCC and Clang at
 every rung of [`toolchains.json`](.github/actions/toolchain/toolchains.json),
 with GCC's development rung as the trunk snapshot; clang-tidy for each Clang;
 clang-format, LLVM's FileCheck and libc++ at the stable rung; the stable GCC's 32-bit multilib;
-CMake from Kitware's apt archive, since Ubuntu's is older than 3.30;
+CMake from Kitware's apt archive, a current release as the runners carry, Ubuntu's 3.28 being only the callers' floor;
 gcovr from `install-gcovr`'s hash-pinned requirements; actionlint at the
 release the actionlint workflow builds; and vcpkg at the commit `vcpkg-setup`
 checks out. A caller runs it from a checkout of this repository at the commit
