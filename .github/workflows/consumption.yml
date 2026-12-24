@@ -107,7 +107,7 @@ jobs:
 
     steps:
       # First, as the checkout needs its git. Where there is no container it does nothing.
-      - uses: rhalbersma/cpp-ci/.github/actions/debian-setup@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
+      - uses: rhalbersma/cpp-ci/.github/actions/debian-setup@eb05164829a755371437aecafe054722d9e5fda4
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -138,11 +138,11 @@ jobs:
       # This repository's own actions by owner/repo@sha, not by ./ path: a
       # relative reference resolves against the caller's workspace, which
       # holds the caller's checkout and none of this.
-      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
+      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@eb05164829a755371437aecafe054722d9e5fda4
 
       - name: Resolve the toolchain on this rung
         id: toolchain
-        uses: rhalbersma/cpp-ci/.github/actions/toolchain@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
+        uses: rhalbersma/cpp-ci/.github/actions/toolchain@eb05164829a755371437aecafe054722d9e5fda4
         with:
           toolchain: gcc
           tier: ${{ inputs.gcc_tier }}
@@ -156,7 +156,7 @@ jobs:
           exit 1
 
       - name: Install GCC
-        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
+        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@eb05164829a755371437aecafe054722d9e5fda4
         with:
           version: ${{ steps.toolchain.outputs.version }}
           trunk: ${{ steps.toolchain.outputs.trunk }}
@@ -177,7 +177,7 @@ jobs:
           echo "VCPKG_DEFAULT_BINARY_CACHE=$GITHUB_WORKSPACE/vcpkg-cache" >> "$GITHUB_ENV"
 
       # At or above 4.2, the callers' floor; it does nothing where the image carries one.
-      - uses: rhalbersma/cpp-ci/.github/actions/install-cmake@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
+      - uses: rhalbersma/cpp-ci/.github/actions/install-cmake@eb05164829a755371437aecafe054722d9e5fda4
 
       - name: Report toolchain versions
         run: |
@@ -188,7 +188,7 @@ jobs:
       - name: Locate the overlay triplets
         if: inputs.vcpkg
         id: overlay
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-overlay@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-overlay@eb05164829a755371437aecafe054722d9e5fda4
 
       - name: Restore vcpkg binary cache
         if: inputs.vcpkg
@@ -201,11 +201,11 @@ jobs:
 
       # vcpkg at this repository's pin rather than the image's, so every leg resolves the same ports.
       - name: Check out vcpkg at the pinned commit
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@eb05164829a755371437aecafe054722d9e5fda4
 
       - name: Install the dependencies
         if: inputs.vcpkg
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@eb05164829a755371437aecafe054722d9e5fda4
         with:
           triplet: ${{ inputs.vcpkg_triplet }}
           overlay_triplets: ${{ steps.overlay.outputs.triplets }}

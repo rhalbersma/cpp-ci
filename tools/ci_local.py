@@ -263,9 +263,8 @@ def libstdcxx_flag(gcc_version, gcc_trunk):
 
 
 def clang_flags(entry):
-    """The flag pinning a Clang rung to its paired libstdc++: the rung's cxxflags, but for a trunk GCC, which is Debian's
-    package in CI's container and the snapshot in /opt/gcc-latest here."""
-    return libstdcxx_flag(entry["gcc_version"], entry["gcc_trunk"])
+    """A Clang rung's cxxflags, or, where they are empty, the flag pinning it to its paired libstdc++."""
+    return entry["cxxflags"] or libstdcxx_flag(entry["gcc_version"], entry["gcc_trunk"])
 
 
 def features_arg(features):

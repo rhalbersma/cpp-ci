@@ -143,8 +143,8 @@ The two libstdc++ rows run in a `debian:testing` container on `ubuntu-24.04`,
 as every job with a GCC in it does but `codeql.yml`: Debian testing packages all
 three GCC rungs, the trunk one as a snapshot, where Ubuntu needs a PPA for the
 first two and a third party's archive for the last. Clang still comes from
-apt.llvm.org, and each rung's `cxxflags` pin it to its own libstdc++, since its
-packages can bring a newer one, which it would otherwise pick. The snapshot is
+apt.llvm.org, and each leg pins it to its rung's libstdc++, since its packages
+can bring a newer one, which it would otherwise pick. The snapshot is
 built with development checking, so its drivers pass `-fno-checking`.
 
 Callers require CMake 4.2. `install-cmake` puts one on `PATH` wherever the image

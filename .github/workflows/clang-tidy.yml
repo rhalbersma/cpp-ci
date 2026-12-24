@@ -149,7 +149,7 @@ jobs:
       # building, and Debug is the configuration it is read from, for the
       # reason the Configure step gives.
       - id: ladder
-        uses: rhalbersma/cpp-ci/.github/actions/toolchain@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
+        uses: rhalbersma/cpp-ci/.github/actions/toolchain@eb05164829a755371437aecafe054722d9e5fda4
         with:
           mode: matrix
           toolchain: clang
@@ -175,15 +175,15 @@ jobs:
 
     steps:
       # First, as the checkout needs its git. Where there is no container it does nothing.
-      - uses: rhalbersma/cpp-ci/.github/actions/debian-setup@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
+      - uses: rhalbersma/cpp-ci/.github/actions/debian-setup@eb05164829a755371437aecafe054722d9e5fda4
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
+      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@eb05164829a755371437aecafe054722d9e5fda4
 
       - name: Resolve the GCC supplying libstdc++
         id: libstdcxx
-        uses: rhalbersma/cpp-ci/.github/actions/toolchain@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
+        uses: rhalbersma/cpp-ci/.github/actions/toolchain@eb05164829a755371437aecafe054722d9e5fda4
         with:
           toolchain: gcc
           tier: ${{ inputs.gcc_tier }}
@@ -191,14 +191,14 @@ jobs:
       # A known-good libstdc++ for the standard library Clang compiles
       # against; the binaries are not wanted, only the headers.
       - name: Install the libstdc++
-        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
+        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@eb05164829a755371437aecafe054722d9e5fda4
         with:
           version: ${{ steps.libstdcxx.outputs.version }}
           trunk: ${{ steps.libstdcxx.outputs.trunk }}
           symlink_binaries: "false"
 
       - name: Install Clang and clang-tidy
-        uses: rhalbersma/cpp-ci/.github/actions/install-clang@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
+        uses: rhalbersma/cpp-ci/.github/actions/install-clang@eb05164829a755371437aecafe054722d9e5fda4
         with:
           version: ${{ matrix.version }}
           llvm_suffix: ${{ matrix.llvm_suffix }}
@@ -223,7 +223,7 @@ jobs:
           echo "VCPKG_DEFAULT_BINARY_CACHE=$GITHUB_WORKSPACE/vcpkg-cache" >> "$GITHUB_ENV"
 
       # At or above 4.2, the callers' floor; it does nothing where the image carries one.
-      - uses: rhalbersma/cpp-ci/.github/actions/install-cmake@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
+      - uses: rhalbersma/cpp-ci/.github/actions/install-cmake@eb05164829a755371437aecafe054722d9e5fda4
 
       # vcpkg's own x-gha backend was removed, so cache its binary packages
       # with actions/cache; the archives are named by ABI hash.
@@ -237,12 +237,12 @@ jobs:
 
       # vcpkg at this repository's pin rather than the image's, so every leg resolves the same ports.
       - name: Check out vcpkg at the pinned commit
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@eb05164829a755371437aecafe054722d9e5fda4
 
       # Only so the test tree configures, and with it the compile database
       # below; clang-tidy itself never links anything.
       - name: Install the test dependencies
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@eb05164829a755371437aecafe054722d9e5fda4
         with:
           triplet: ${{ inputs.vcpkg_triplet }}
           features: ${{ inputs.vcpkg_features }}
@@ -300,7 +300,7 @@ jobs:
       # The dialect, the trees and the four passes, in the script a developer
       # runs before pushing. Every pass runs, so one round reports every finding.
       - name: Run clang-tidy's passes
-        uses: rhalbersma/cpp-ci/.github/actions/clang-tidy@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
+        uses: rhalbersma/cpp-ci/.github/actions/clang-tidy@eb05164829a755371437aecafe054722d9e5fda4
         with:
           version: ${{ matrix.version }}
           include_dir: ${{ inputs.include_dir }}
