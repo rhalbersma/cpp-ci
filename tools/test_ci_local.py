@@ -260,6 +260,10 @@ class Pairing(Fixture):
         self.assertIn("-DCMAKE_CXX_FLAGS=--gcc-toolchain=/opt/gcc-latest ", step.argv)
         self.assertEqual(step.env["VCPKG_CLANG_FLAGS"], "--gcc-toolchain=/opt/gcc-latest")
 
+    def test_clang_tidys_header_pass_takes_the_same_pin(self):
+        step = next(step for step in self.leg("clang-tidy-24-svn").steps if "HEADER_FLAGS" in step.env)
+        self.assertEqual(step.env["HEADER_FLAGS"], "--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15")
+
     def test_clang_tidy_pairs_with_the_gcc_tier(self):
         self.assertIn("-DCMAKE_CXX_FLAGS=--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15", self.configure("clang-tidy-24-svn").argv)
 

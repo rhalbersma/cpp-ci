@@ -59,10 +59,9 @@ What differs from CI, and why:
 
 - The libc++ legs run at the stable rung alone. Apt's libc++ packages exclude one another, so a machine holds one, and
   CI gives each libc++ leg a runner of its own. The sanitizer legs likewise run at the stable rung; CI runs the rest.
-- Every GCC is installed here, where a CI job installs only the one it pairs with Clang, and Clang picks the newest
-  GCC it finds. A Clang rung whose cxxflags are empty is pinned to its own libstdc++ with --gcc-install-dir, in the
-  project's flags and in VCPKG_CLANG_FLAGS; the clang-tidy legs pin the gcc_tier's. clang-tidy's header pass runs
-  outside the compile database, so there it still sees the newest libstdc++.
+- CI's GCC and Clang legs run in a debian:testing container, where GCC is Debian's package at every rung; here a
+  released GCC comes from the toolchain PPA and the trunk one is the snapshot in /opt/gcc-latest. Clang picks the newest
+  GCC it finds, so each rung is pinned to its own libstdc++ as in CI, by the path that GCC has here.
 - With --deps vcpkg, vcpkg installs from the CMake toolchain's manifest install into the leg's own tree, never into
   the caller's checkout, against vcpkg's default binary cache (VCPKG_DEFAULT_BINARY_CACHE, else
   ~/.cache/vcpkg/archives), which every leg and every caller share; the ABI hash in each archive's name keeps compilers
@@ -438,6 +437,7 @@ def tidy_legs(ctx, stub, given, position):
             "TEST_DIR": given["test_dir"],
             "SELF_SUFFICIENCY_REGEX": local_paths(given["self_sufficiency_regex"], ctx, build),
             "SOURCES_REGEX": given["sources_regex"],
+            "HEADER_FLAGS": pairing,
             "ADAPTED_DIRS": local_paths(given["adapted_dirs"], ctx, build),
             "TEST_ANALYZER": given["pr_test_analyzer"],
             "REPORT": str(build / "clang-tidy-report.txt"),

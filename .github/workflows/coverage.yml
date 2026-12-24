@@ -107,24 +107,29 @@ jobs:
   coverage:
     name: gcovr
     runs-on: ubuntu-24.04
+    # Debian testing packages every GCC rung, trunk included, where the runner's Ubuntu needs a PPA and a snapshot.
+    container: debian:testing
     env:
       VCPKG_BINARY_SOURCES: "clear;default,readwrite"
-      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-cache
       VCPKG_CACHE_KEY: vcpkg-coverage-
     # The run steps' directory; the actions below take it as an input, since
     # a composite action's steps start in the workspace whatever the job says.
     defaults:
       run:
+        shell: bash
         working-directory: ${{ inputs.source_dir }}
 
     steps:
+      # First, as the checkout needs its git. Where there is no container it does nothing.
+      - uses: rhalbersma/cpp-ci/.github/actions/debian-setup@eb05164829a755371437aecafe054722d9e5fda4
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@eb05164829a755371437aecafe054722d9e5fda4
 
       - name: Resolve the toolchain on this rung
         id: toolchain
-        uses: rhalbersma/cpp-ci/.github/actions/toolchain@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/toolchain@eb05164829a755371437aecafe054722d9e5fda4
         with:
           toolchain: gcc
           tier: ${{ inputs.gcc_tier }}
@@ -138,13 +143,13 @@ jobs:
           exit 1
 
       - name: Install GCC
-        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@eb05164829a755371437aecafe054722d9e5fda4
         with:
           version: ${{ steps.toolchain.outputs.version }}
           trunk: ${{ steps.toolchain.outputs.trunk }}
 
       - name: Install gcovr
-        uses: rhalbersma/cpp-ci/.github/actions/install-gcovr@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/install-gcovr@eb05164829a755371437aecafe054722d9e5fda4
 
       - name: Name the toolchain
         env:
@@ -155,6 +160,11 @@ jobs:
           echo "TOOLCHAIN_CXX=g++-${VERSION}"   >> "$GITHUB_ENV"
           # gcov has to match the compiler that wrote the notes.
           echo "TOOLCHAIN_GCOV=gcov-${VERSION}" >> "$GITHUB_ENV"
+          # Not the github.workspace expression, which names the path outside the container.
+          echo "VCPKG_DEFAULT_BINARY_CACHE=$GITHUB_WORKSPACE/vcpkg-cache" >> "$GITHUB_ENV"
+
+      # At or above 4.2, the callers' floor; it does nothing where the image carries one.
+      - uses: rhalbersma/cpp-ci/.github/actions/install-cmake@eb05164829a755371437aecafe054722d9e5fda4
 
       - name: Report toolchain versions
         run: |
@@ -176,10 +186,10 @@ jobs:
 
       # vcpkg at this repository's pin rather than the image's, so every leg resolves the same ports.
       - name: Check out vcpkg at the pinned commit
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@eb05164829a755371437aecafe054722d9e5fda4
 
       - name: Install the test dependencies
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@eb05164829a755371437aecafe054722d9e5fda4
         with:
           triplet: ${{ inputs.vcpkg_triplet }}
           features: ${{ inputs.vcpkg_features }}
@@ -248,7 +258,7 @@ jobs:
       # before pushing; the script carries the reasons for each exclusion.
       - name: Generate coverage report
         id: report
-        uses: rhalbersma/cpp-ci/.github/actions/gcovr@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/gcovr@eb05164829a755371437aecafe054722d9e5fda4
         with:
           gcov: ${{ env.TOOLCHAIN_GCOV }}
           working_directory: ${{ inputs.source_dir }}
