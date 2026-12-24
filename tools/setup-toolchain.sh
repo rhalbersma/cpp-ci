@@ -15,7 +15,8 @@
 #   GCC and Clang at every rung of .github/actions/toolchain/toolchains.json, GCC's development rung as the trunk
 #   snapshot under g++-N; clang-tidy for each Clang; clang-format, LLVM's FileCheck and libc++ at the stable rung alone;
 #   and the stable GCC's 32-bit multilib, for i686 legs;
-#   CMake, from Kitware's apt archive, a current release as the runners carry, beside the release's 3.28 floor;
+#   CMake at or above the callers' 4.2 floor: from Kitware's apt archive on Ubuntu 24.04, whose own 3.28 is below it, and
+#   Ubuntu's own from 26.04 on;
 #   gcovr, from .github/actions/install-gcovr/requirements.txt, pinned by hash;
 #   actionlint, at the release the actionlint workflow builds, checked against that release's checksums, outside
 #   --stable;
@@ -107,7 +108,9 @@ if [ "${stable_only}" -eq 0 ]; then
         clang_rungs+=(qualification development)
 fi
 
-codename="$(. /etc/os-release && echo "${VERSION_CODENAME}")"
+# The Ubuntu release the apt sources are named for: a derivative such as Linux Mint names its own release in
+# VERSION_CODENAME and the Ubuntu one it is built on in UBUNTU_CODENAME.
+codename="$(. /etc/os-release && echo "${UBUNTU_CODENAME:-${VERSION_CODENAME}}")"
 
 # Writes the file only when its content would change, and reports whether it did.
 write_if_changed() {
@@ -124,7 +127,9 @@ sources_changed=0
 if [ ! -s /usr/share/keyrings/llvm.gpg ]; then
         curl -fsSL --retry 8 --retry-delay 15 https://apt.llvm.org/llvm-snapshot.gpg.key | $SUDO gpg --batch --yes --dearmor -o /usr/share/keyrings/llvm.gpg
 fi
-if [ ! -s /usr/share/keyrings/kitware.gpg ]; then
+# Ubuntu carries a CMake at the callers' floor from 26.04 on; an older release takes Kitware's.
+case "${codename}" in jammy | noble) kitware=1 ;; *) kitware=0 ;; esac
+if [ "${kitware}" -eq 1 ] && [ ! -s /usr/share/keyrings/kitware.gpg ]; then
         curl -fsSL --retry 8 --retry-delay 15 https://apt.kitware.com/keys/kitware-archive-latest.asc | $SUDO gpg --batch --yes --dearmor -o /usr/share/keyrings/kitware.gpg
 fi
 if [ ! -s /usr/share/keyrings/ubuntu-toolchain.gpg ]; then
@@ -136,9 +141,11 @@ for tier in "${clang_rungs[@]}"; do
         llvm_sources+="deb [signed-by=/usr/share/keyrings/llvm.gpg] https://apt.llvm.org/${codename}/ llvm-toolchain-${codename}$(rung clang "${tier}" llvm_suffix) main"$'\n'
 done
 write_if_changed /etc/apt/sources.list.d/cpp-ci-llvm.list "${llvm_sources%$'\n'}" && sources_changed=1
-write_if_changed /etc/apt/sources.list.d/cpp-ci-kitware.list \
-        "deb [signed-by=/usr/share/keyrings/kitware.gpg] https://apt.kitware.com/ubuntu/ ${codename} main" \
-        && sources_changed=1
+if [ "${kitware}" -eq 1 ]; then
+        write_if_changed /etc/apt/sources.list.d/cpp-ci-kitware.list \
+                "deb [signed-by=/usr/share/keyrings/kitware.gpg] https://apt.kitware.com/ubuntu/ ${codename} main" \
+                && sources_changed=1
+fi
 write_if_changed /etc/apt/sources.list.d/cpp-ci-ubuntu-toolchain.list \
         "deb [signed-by=/usr/share/keyrings/ubuntu-toolchain.gpg] https://ppa.launchpadcontent.net/ubuntu-toolchain-r/test/ubuntu ${codename} main" \
         && sources_changed=1
@@ -171,8 +178,13 @@ missing=()
 for package in "${packages[@]}"; do
         dpkg-query -W -f='${Status}' "${package}" 2>/dev/null | grep -q "install ok installed" || missing+=("${package}")
 done
-# The release's CMake 3.28 meets the callers' floor but is not what the runners build with, so below 3.30 counts as missing.
-dpkg --compare-versions "$(dpkg-query -W -f='${Version}' cmake 2>/dev/null)" ge 3.30 || missing+=(cmake)
+# A CMake below the callers' floor counts as missing, as Ubuntu 24.04's own 3.28 is; apt installs that one without
+# complaint while apt.kitware.com is down, so the install below asks again.
+readonly cmake_floor=4.2
+cmake_meets_floor() {
+        dpkg --compare-versions "$(dpkg-query -W -f='${Version}' cmake 2>/dev/null)" ge "${cmake_floor}"
+}
+cmake_meets_floor || missing+=(cmake)
 # apt-get update exits 0 when a source refuses its index, and apt then reads a package name it has no index for as a
 # pattern: during a 503 brownout on ppa.launchpadcontent.net, "g++-15" installed clang-15 and flang-15 and exited 0.
 # A package counts as available only where its own name heads apt-cache policy with a candidate, and the install
@@ -196,15 +208,19 @@ if [ "${#missing[@]}" -gt 0 ] || [ "${sources_changed}" -eq 1 ]; then
                                 exact+=("${package}=${version}")
                         fi
                 done
-                if [ "${#exact[@]}" -eq "${#packages[@]}" ] && $SUDO timeout --kill-after=30s 20m apt-get install -y -qq "${exact[@]}"; then
+                if [ "${#exact[@]}" -eq "${#packages[@]}" ] && $SUDO timeout --kill-after=30s 20m apt-get install -y -qq "${exact[@]}" && cmake_meets_floor; then
                         break
                 fi
                 if [ "${attempt}" -eq 5 ]; then
-                        echo "error: ${packages[*]} not all installable after five attempts" >&2
+                        echo "error: ${packages[*]} not all installable, with CMake at ${cmake_floor} or newer, after five attempts" >&2
                         exit 1
                 fi
                 sleep $((attempt * 10))
         done
+fi
+# On a GitHub runner the image's own CMake comes first on PATH, so a job's later steps need the installed one put ahead.
+if [ -n "${GITHUB_PATH:-}" ]; then
+        MINIMUM="${cmake_floor}" bash "${ROOT}/.github/actions/install-cmake/install-cmake.sh"
 fi
 
 # GCC trunk is Jonathan Wakely's weekly binary snapshot, the one the development rung installs, under g++-N.

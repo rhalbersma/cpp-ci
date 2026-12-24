@@ -20,6 +20,7 @@
 #   SELF_SUFFICIENCY_REGEX                           run-clang-tidy pattern for generated per-header units
 #   SOURCES_REGEX                                    deprecated explicit pattern in place of TEST_DIR
 #   ADAPTED_DIRS                                     optional third-party include dirs, added with -isystem
+#   HEADER_FLAGS                                     flags for the headers checked outside the compile database
 #   TEST_ANALYZER                                    skip, full or an inlining mode for the test pass's analyzer
 #   REPORT                   clang-tidy-report.txt   every pass's output, appended in order
 #
@@ -37,6 +38,7 @@ test_dir="${TEST_DIR-test}"
 self_sufficiency_regex="${SELF_SUFFICIENCY_REGEX:-}"
 sources_regex="${SOURCES_REGEX:-}"
 adapted_dirs_list="${ADAPTED_DIRS:-}"
+read -ra header_flags <<< "${HEADER_FLAGS:-}"
 test_analyzer="${TEST_ANALYZER:-}"
 report="${REPORT:-clang-tidy-report.txt}"
 database="${build_dir}/compile_commands.json"
@@ -171,7 +173,7 @@ header_pass() {
         if [ -n "${include_exclude}" ]; then exclude=(! -path "${include_exclude}"); fi
         mapfile -d '' headers < <(find "${include_dir}" -type f -name '*.hpp' "${exclude[@]}" -print0 | sort -z)
         for header in "${headers[@]}"; do
-                "${clang_tidy}" "${header}" -- -x c++-header "${cxx_std}" -I"${include_dir}" "${adapted[@]}" \
+                "${clang_tidy}" "${header}" -- -x c++-header "${cxx_std}" "${header_flags[@]}" -I"${include_dir}" "${adapted[@]}" \
                         2>&1 | tee -a "${report}" || status=1
         done
         end

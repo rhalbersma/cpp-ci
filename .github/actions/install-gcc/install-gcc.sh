@@ -5,7 +5,8 @@
 #          http://www.boost.org/LICENSE_1_0.txt)
 
 # Install a GCC by major version: a release from the Ubuntu toolchain PPA, or from the Launchpad librarian when the
-# PPA's mirror refuses it, or GCC trunk from Jonathan Wakely's binary snapshot. The action beside this script runs it
+# PPA's mirror refuses it, or GCC trunk from Jonathan Wakely's binary snapshot. On Debian testing every one of them,
+# trunk included, is the distribution's own package, and SOURCE is not read. The action beside this script runs it
 # with its inputs as the environment below; anything else that installs what CI builds with can run it the same way.
 #
 #   VERSION           major version, e.g. 15; with TRUNK, the version the snapshot reports
@@ -163,7 +164,42 @@ install_trunk() {
         sudo ldconfig
 }
 
-if [ "$TRUNK" = "true" ]; then
+# Debian testing packages every rung itself, the trunk one as a snapshot built with development checking. The snapshot's
+# -fno-checking drivers go in /usr/local/bin, ahead of the packaged ones in /usr/bin that they run.
+install_debian() {
+        packages=("g++-${VERSION}")
+        if [ "$MULTILIB" = "true" ]; then
+                packages+=("g++-${VERSION}-multilib")
+        fi
+        for i in 1 2 3; do
+                sudo timeout --kill-after=30s 10m apt-get update || true
+                # A trailing + marks a package name, which apt would otherwise read as a pattern where it has no such name.
+                if sudo timeout --kill-after=30s 20m apt-get install -y --no-install-recommends "${packages[@]/%/+}"; then break; fi
+                if [ "$i" -lt 3 ]; then sleep $((i * 10)); fi
+        done
+        if ! command -v "g++-${VERSION}" > /dev/null; then
+                echo "::error::g++-${VERSION} is not on PATH after its install"
+                exit 1
+        fi
+        if [ "$TRUNK" = "true" ] && [ "$SYMLINK_BINARIES" = "true" ]; then
+                for driver in gcc g++; do
+                        printf '#!/bin/sh\nexec /usr/bin/%s -fno-checking "$@"\n' "${driver}-${VERSION}" \
+                                | sudo tee "/usr/local/bin/${driver}-${VERSION}" > /dev/null
+                        sudo chmod 755 "/usr/local/bin/${driver}-${VERSION}"
+                done
+        fi
+        # The container has no default compiler, which vcpkg's own x64-linux triplet and its host tools ask for by name.
+        if ! command -v c++ > /dev/null; then
+                sudo ln -s "$(command -v "gcc-${VERSION}")" /usr/local/bin/cc
+                sudo ln -s "$(command -v "g++-${VERSION}")" /usr/local/bin/c++
+                sudo ln -s cc /usr/local/bin/gcc
+                sudo ln -s c++ /usr/local/bin/g++
+        fi
+}
+
+if [ "$(. /etc/os-release && echo "$ID")" = debian ]; then
+        install_debian
+elif [ "$TRUNK" = "true" ]; then
         install_trunk
 else
         install_release

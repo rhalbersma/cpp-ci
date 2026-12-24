@@ -18,6 +18,8 @@ runs:
       run: |
         set -euo pipefail
         sudo timeout --kill-after=30s 20m apt-get install -y python3-pip
-        python3 -m pip install --user --require-hashes \
+        # Debian and Ubuntu mark the system Python as externally managed, which a runner image undoes and a container
+        # does not. A --user install leaves the system's own packages alone.
+        python3 -m pip install --user --break-system-packages --require-hashes \
           -r "$GITHUB_ACTION_PATH/requirements.txt"
         echo "$HOME/.local/bin" >> "$GITHUB_PATH"

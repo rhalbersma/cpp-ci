@@ -37,11 +37,19 @@ for i in 1 2 3 4 5; do
 done
 sudo install -m 644 "$key" /etc/apt/trusted.gpg.d/apt.llvm.org.asc
 rm "$key"
-codename=$(lsb_release -cs)
 # Every apt call runs under a time limit: a mirror that stops answering
 # mid-transfer holds apt past its own timeouts, for hours, where a
 # failed step costs minutes.
-sudo timeout --kill-after=30s 10m add-apt-repository -y "deb https://apt.llvm.org/${codename}/ llvm-toolchain-${codename}${LLVM_SUFFIX} main"
+if [ "$(. /etc/os-release && echo "$ID")" = debian ]; then
+        # apt.llvm.org has no suite for testing, only unstable's, which testing's libraries satisfy. Debian packages
+        # some of the same compilers at versions that sort higher, so the archive is preferred by origin.
+        echo "deb [signed-by=/etc/apt/trusted.gpg.d/apt.llvm.org.asc] https://apt.llvm.org/unstable/ llvm-toolchain${LLVM_SUFFIX} main" \
+                | sudo tee "/etc/apt/sources.list.d/llvm${LLVM_SUFFIX}.list" > /dev/null
+        printf 'Package: *\nPin: origin apt.llvm.org\nPin-Priority: 990\n' | sudo tee /etc/apt/preferences.d/llvm > /dev/null
+else
+        codename=$(lsb_release -cs)
+        sudo timeout --kill-after=30s 10m add-apt-repository -y "deb https://apt.llvm.org/${codename}/ llvm-toolchain-${codename}${LLVM_SUFFIX} main"
+fi
 sudo timeout --kill-after=30s 10m apt-get update
 
 packages=(
