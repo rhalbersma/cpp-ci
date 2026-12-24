@@ -473,7 +473,9 @@ def tidy_legs(ctx, stub, given, position):
             "SELF_SUFFICIENCY_REGEX": local_paths(given["self_sufficiency_regex"], ctx, build),
             "SOURCES_REGEX": given["sources_regex"],
             "HEADER_FLAGS": pairing,
-            "ADAPTED_DIRS": local_paths(given["adapted_dirs"], ctx, build),
+            # The header pass runs outside the compile database, so it is told where the container has the dependencies.
+            "ADAPTED_DIRS": " ".join(filter(None, [local_paths(given["adapted_dirs"], ctx, build),
+                                                   f"{CONTAINER_DEPS}/include" if ctx.contained and ctx.system() else ""])),
             "TEST_ANALYZER": given["pr_test_analyzer"],
             "REPORT": str(build / "clang-tidy-report.txt"),
         }

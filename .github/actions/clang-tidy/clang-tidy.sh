@@ -125,6 +125,10 @@ generated=$(resolve "Generated per-header units" "" "${self_sufficiency_regex}")
 library=$(resolve "Library sources" "${src_dir}" "")
 tests=$(resolve "Test sources" "${test_dir}" "${sources_regex}")
 
+# In the glibc debian:testing ships, 2.44, the assert macro holds a constant of its own, and misc-static-assert then
+# flags every assert there is, a parameter's bounds check included. Added to the caller's own checks.
+checks="-misc-static-assert"
+
 : > "${report}"
 failed=()
 
@@ -134,7 +138,7 @@ database_pass() {
         shift 2
         [ -n "${pattern}" ] || return 0
         begin "clang-tidy ${CLANG_TIDY_VERSION}: ${label}"
-        "${run_clang_tidy}" -quiet -p "${build_dir}" "$@" "${pattern}" 2>&1 | tee -a "${report}" || failed+=("${label}")
+        "${run_clang_tidy}" -quiet -p "${build_dir}" -checks="${checks}" "$@" "${pattern}" 2>&1 | tee -a "${report}" || failed+=("${label}")
         end
 }
 
@@ -173,7 +177,7 @@ header_pass() {
         if [ -n "${include_exclude}" ]; then exclude=(! -path "${include_exclude}"); fi
         mapfile -d '' headers < <(find "${include_dir}" -type f -name '*.hpp' "${exclude[@]}" -print0 | sort -z)
         for header in "${headers[@]}"; do
-                "${clang_tidy}" "${header}" -- -x c++-header "${cxx_std}" "${header_flags[@]}" -I"${include_dir}" "${adapted[@]}" \
+                "${clang_tidy}" -checks="${checks}" "${header}" -- -x c++-header "${cxx_std}" "${header_flags[@]}" -I"${include_dir}" "${adapted[@]}" \
                         2>&1 | tee -a "${report}" || status=1
         done
         end

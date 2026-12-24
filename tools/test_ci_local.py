@@ -560,6 +560,9 @@ class Container(Fixture):
     toolchain = "container"
     deps = "system"
 
+    def test_clang_tidys_header_pass_finds_the_mounted_dependencies(self):
+        self.assertIn("/opt/deps/include", self.leg("clang-tidy-22").steps[1].env["ADAPTED_DIRS"].split())
+
     def contained(self, name, index=0):
         return ci_local.contained(self.ctx, self.leg(name).steps[index], "image:tag")
 
