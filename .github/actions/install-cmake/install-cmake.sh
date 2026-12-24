@@ -22,12 +22,16 @@ export DEBIAN_FRONTEND=noninteractive
 
 # Kitware's release and the SHA-256 it publishes for each archive, bumped together by hand.
 readonly RELEASE=4.5.2
-declare -rA SHA256=(
-        [linux-x86_64.tar.gz]=0a00a79ae6bf9f829d9b88a9b1a770db7a5d6fc188cc18cdec698916ec9c257a
-        [linux-aarch64.tar.gz]=293b43e1be5c99147cdbe5eac3b217991df9da70657f45f04bf017d809faf553
-        [windows-x86_64.zip]=146cb18047db605762c0ac1297fc52236d6d03ac0b866a40bbd680534d96d01d
-        [windows-arm64.zip]=696fd67ef8458fa2884e2f04062045d042be4cd6eff7340bb1103dda5cdeca81
-)
+# A case rather than an associative array, which the bash 3.2 of macOS has not.
+sha256_of() {
+        case "$1" in
+                linux-x86_64.tar.gz) echo 0a00a79ae6bf9f829d9b88a9b1a770db7a5d6fc188cc18cdec698916ec9c257a ;;
+                linux-aarch64.tar.gz) echo 293b43e1be5c99147cdbe5eac3b217991df9da70657f45f04bf017d809faf553 ;;
+                windows-x86_64.zip) echo 146cb18047db605762c0ac1297fc52236d6d03ac0b866a40bbd680534d96d01d ;;
+                windows-arm64.zip) echo 696fd67ef8458fa2884e2f04062045d042be4cd6eff7340bb1103dda5cdeca81 ;;
+                *) echo "::error::no pinned CMake for $1" >&2; return 1 ;;
+        esac
+}
 
 SUDO=""
 if command -v sudo > /dev/null; then SUDO="sudo"; fi
@@ -85,7 +89,7 @@ from_apt() {
 }
 
 from_release() {
-        local system machine asset archive root
+        local system extension machine asset sha256 archive root
         case "$(uname -s)" in
                 Linux) system=linux; extension=tar.gz ;;
                 MINGW* | MSYS*) system=windows; extension=zip ;;
@@ -96,13 +100,13 @@ from_release() {
                 case "${PROCESSOR_ARCHITEW6432:-${PROCESSOR_ARCHITECTURE:-AMD64}}" in ARM64) machine=arm64 ;; *) machine=x86_64 ;; esac
         fi
         asset="${system}-${machine}.${extension}"
-        : "${SHA256[$asset]:?no pinned CMake for ${asset}}"
+        sha256="$(sha256_of "$asset")"
         root="${RUNNER_TEMP}/cmake-${RELEASE}"
         mkdir -p "$root"
         archive="${root}/cmake.${extension}"
         curl -fsSL --retry 8 --retry-all-errors --retry-delay 5 \
                 "https://github.com/Kitware/CMake/releases/download/v${RELEASE}/cmake-${RELEASE}-${asset}" -o "$archive"
-        echo "${SHA256[$asset]} *${archive}" | sha256sum --check --quiet -
+        echo "${sha256} *${archive}" | sha256sum --check --quiet -
         # Git Bash has no unzip, and its own tar reads no zip; Windows' tar.exe does. By relative names, which need no
         # conversion between the two path styles.
         if [ "$system" = windows ]; then
