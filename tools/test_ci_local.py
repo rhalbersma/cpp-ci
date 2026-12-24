@@ -17,6 +17,7 @@ import pathlib
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
@@ -87,6 +88,7 @@ class Fixture(unittest.TestCase):
     workflows = WORKFLOWS
     manifest = True
     deps = "vcpkg"
+    toolchain = "host"
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -102,7 +104,7 @@ class Fixture(unittest.TestCase):
             (self.caller / "test/consumer" / model / "CMakeLists.txt").write_text("project(demo)\n")
         self.out = self.caller / "build/ci-local"
         self.ctx = ci_local.Context(self.caller, self.out, vcpkg_root=pathlib.Path("/vcpkg"), jobs=4, table=TABLE,
-                                    deps=self.deps, boost_prefix=pathlib.Path("/usr/local"))
+                                    deps=self.deps, boost_prefix=pathlib.Path("/usr/local"), toolchain=self.toolchain)
         self.legs = ci_local.discover(self.ctx)
 
     def leg(self, name):
@@ -260,6 +262,10 @@ class Pairing(Fixture):
         self.assertIn("-DCMAKE_CXX_FLAGS=--gcc-toolchain=/opt/gcc-latest ", step.argv)
         self.assertEqual(step.env["VCPKG_CLANG_FLAGS"], "--gcc-toolchain=/opt/gcc-latest")
 
+    def test_clang_tidys_header_pass_takes_the_same_pin(self):
+        step = next(step for step in self.leg("clang-tidy-24-svn").steps if "HEADER_FLAGS" in step.env)
+        self.assertEqual(step.env["HEADER_FLAGS"], "--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15")
+
     def test_clang_tidy_pairs_with_the_gcc_tier(self):
         self.assertIn("-DCMAKE_CXX_FLAGS=--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15", self.configure("clang-tidy-24-svn").argv)
 
@@ -381,7 +387,7 @@ class CommandLines(Fixture):
         stream = io.StringIO()
         with contextlib.redirect_stdout(stream):
             ci_local.main(["--caller", str(self.caller), "--dry-run", "gcc-15"])
-        self.assertIn("== gcc-15\n", stream.getvalue())
+        self.assertIn("== gcc-15 *\n", stream.getvalue())
         self.assertIn("-DCMAKE_CXX_COMPILER=g++-15", stream.getvalue())
 
 
@@ -450,14 +456,15 @@ class SystemDeps(Fixture):
             self.assertFalse(any("boost_unit_test_framework_DIR" in arg for arg in self.configure(name).argv), name)
 
     def test_the_rule_reads_the_rung_not_the_name(self):
-        self.assertIsNone(ci_local.boost_test_flags("gcc", TABLE["gcc"]["qualification"]))
-        self.assertEqual(ci_local.boost_test_flags("gcc", TABLE["gcc"]["development"]), [])
-        self.assertEqual(ci_local.boost_test_flags("gcc", TABLE["gcc"]["development"], "x86"), ["-m32"])
-        self.assertIsNone(ci_local.boost_test_flags("clang", TABLE["clang"]["qualification"]))
-        self.assertEqual(ci_local.boost_test_flags("clang", TABLE["clang"]["stable"] | {"libcxx": True}), ["-stdlib=libc++"])
+        self.assertIsNone(ci_local.boost_test_flags(self.ctx, "gcc", TABLE["gcc"]["qualification"]))
+        self.assertEqual(ci_local.boost_test_flags(self.ctx, "gcc", TABLE["gcc"]["development"]), [])
+        self.assertEqual(ci_local.boost_test_flags(self.ctx, "gcc", TABLE["gcc"]["development"], "x86"), ["-m32"])
+        self.assertIsNone(ci_local.boost_test_flags(self.ctx, "clang", TABLE["clang"]["qualification"]))
+        self.assertEqual(ci_local.boost_test_flags(self.ctx, "clang", TABLE["clang"]["stable"] | {"libcxx": True}), ["-stdlib=libc++"])
 
     def test_a_prefix_elsewhere_reaches_boost_test(self):
-        ctx = ci_local.Context(self.caller, self.out, jobs=4, table=TABLE, deps="system", boost_prefix=pathlib.Path("/opt/boost"))
+        ctx = ci_local.Context(self.caller, self.out, jobs=4, table=TABLE, deps="system", boost_prefix=pathlib.Path("/opt/boost"),
+                               toolchain="host")
         legs = {leg.name: leg for leg in ci_local.discover(ctx)}
         self.assertEqual(legs["clang-libcxx-22"].steps[0].argv[-3:], ["-stdlib=libc++", "-isystem", "/opt/boost/include"])
         self.assertIn("-DCMAKE_PREFIX_PATH=/opt/boost", legs["gcc-15"].steps[0].argv)
@@ -527,20 +534,93 @@ class Manifest(Fixture):
                          ["actionlint", "format", "audit", "gcc-15", "clang-22", "clang-tidy-22"])
 
 
-class DepsMode(unittest.TestCase):
+class Modes(unittest.TestCase):
+    def mode(self, flag, environ):
+        return ci_local.chosen_mode(flag, "CI_LOCAL_DEPS", ci_local.DEPS, environ)
+
+    def test_the_container_by_default(self):
+        self.assertEqual(ci_local.chosen_mode(None, "CI_LOCAL_TOOLCHAIN", ci_local.TOOLCHAINS, {}), "container")
+
     def test_vcpkg_by_default(self):
-        self.assertEqual(ci_local.deps_mode(None, {}), "vcpkg")
+        self.assertEqual(self.mode(None, {}), "vcpkg")
 
     def test_the_environment_sets_it(self):
-        self.assertEqual(ci_local.deps_mode(None, {"CI_LOCAL_DEPS": "system"}), "system")
+        self.assertEqual(self.mode(None, {"CI_LOCAL_DEPS": "system"}), "system")
 
     def test_the_flag_wins(self):
-        self.assertEqual(ci_local.deps_mode("vcpkg", {"CI_LOCAL_DEPS": "system"}), "vcpkg")
-        self.assertEqual(ci_local.deps_mode("system", {"CI_LOCAL_DEPS": "vcpkg"}), "system")
+        self.assertEqual(self.mode("vcpkg", {"CI_LOCAL_DEPS": "system"}), "vcpkg")
+        self.assertEqual(self.mode("system", {"CI_LOCAL_DEPS": "vcpkg"}), "system")
 
     def test_an_unknown_value_is_an_error(self):
         with self.assertRaises(SystemExit):
-            ci_local.deps_mode(None, {"CI_LOCAL_DEPS": "conan"})
+            self.mode(None, {"CI_LOCAL_DEPS": "conan"})
+
+
+class Container(Fixture):
+    toolchain = "container"
+    deps = "system"
+
+    def test_clang_tidys_header_pass_finds_the_mounted_dependencies(self):
+        self.assertIn("/opt/deps/include", self.leg("clang-tidy-22").steps[1].env["ADAPTED_DIRS"].split())
+
+    def contained(self, name, index=0):
+        return ci_local.contained(self.ctx, self.leg(name).steps[index], "image:tag")
+
+    def test_the_legs_whose_workflow_names_a_container_run_in_one(self):
+        self.assertEqual({leg.name for leg in self.legs if not leg.skip and not leg.container},
+                         {"actionlint", "format", "clang-libcxx-22", "asan-libcxx-22"})
+
+    def test_trunk_is_a_package_there(self):
+        self.assertIn("-DCMAKE_CXX_FLAGS=--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/17 ", self.configure("clang-24-svn").argv)
+
+    def test_a_libcxx_leg_keeps_this_machines_prefix(self):
+        self.assertIn("-DCMAKE_PREFIX_PATH=/usr/local", self.configure("clang-libcxx-22").argv)
+        self.assertIn("-DCMAKE_PREFIX_PATH=/usr/local", self.configure("asan-libcxx-22").argv)
+        self.assertIn("-DCMAKE_PREFIX_PATH=/opt/deps", self.configure("asan-15").argv)
+
+    def test_a_step_runs_as_this_user_on_the_same_paths(self):
+        argv = self.contained("gcc-15").argv
+        self.assertEqual(argv[:3], ["docker", "run", "--rm"])
+        self.assertIn(f"{ci_local.os.getuid()}:{ci_local.os.getgid()}", argv)
+        self.assertIn(f"{self.caller}:{self.caller}:rw", argv)
+        self.assertIn("/usr/local:/opt/deps:ro", argv)
+        self.assertEqual(argv[argv.index("image:tag") - 1], str(self.caller))
+        self.assertEqual(argv[argv.index("image:tag") + 1:], self.leg("gcc-15").steps[0].argv)
+
+    def test_a_steps_environment_goes_in(self):
+        argv = self.contained("asan-15", -1).argv
+        self.assertTrue(any(arg.startswith("ASAN_OPTIONS=") for arg in argv))
+
+    def test_vcpkg_and_its_cache_go_in(self):
+        self.ctx.deps = "vcpkg"
+        targets = [target for _, target, _ in ci_local.mounts(self.ctx)]
+        self.assertIn(pathlib.Path("/vcpkg"), targets)
+        self.assertNotIn(ci_local.CONTAINER_DEPS, targets)
+
+    def test_the_manifests_apt_packages_go_in(self):
+        (self.caller / ".github/cpp-ci.toml").write_text('[setup]\napt = ["one-dev", "two-dev"]\n')
+        with unittest.mock.patch.object(ci_local.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            run.return_value.stdout = "image:tag\n"
+            self.assertEqual(ci_local.image(self.ctx), "image:tag")
+            self.assertEqual(run.call_args.args[0][-2:], ["--apt", "one-dev,two-dev"])
+            self.ctx.deps = "vcpkg"
+            ci_local.image(self.ctx)
+            self.assertTrue(run.call_args.args[0][-1].endswith("tools/container.sh"))
+
+    def test_a_tree_another_toolchain_built_is_deleted(self):
+        leg = self.leg("gcc-15")
+        tree = self.ctx.leg_dir("gcc-15")
+        tree.mkdir(parents=True)
+        for toolchain, kept in (("host", True), ("image:a", False), ("image:a", True), ("image:b", False), ("host", False)):
+            (tree / "object").write_text("")
+            ci_local.claim(self.ctx, leg, toolchain)
+            self.assertEqual((tree / "object").exists(), kept, toolchain)
+
+    def test_listing_marks_them(self):
+        listing = ci_local.listing(self.ctx, self.legs)
+        self.assertIn("\n* gcc-15 ", listing)
+        self.assertIn("\n  clang-libcxx-22 ", listing)
 
 
 class SharedNames(Fixture):

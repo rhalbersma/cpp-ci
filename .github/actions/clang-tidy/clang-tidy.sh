@@ -125,6 +125,10 @@ generated=$(resolve "Generated per-header units" "" "${self_sufficiency_regex}")
 library=$(resolve "Library sources" "${src_dir}" "")
 tests=$(resolve "Test sources" "${test_dir}" "${sources_regex}")
 
+# An <assert.h> of this directory's own, whose assert macro misc-static-assert reads correctly on every glibc.
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+assert_overlay="-isystem${script_dir}/include"
+
 : > "${report}"
 failed=()
 
@@ -134,7 +138,7 @@ database_pass() {
         shift 2
         [ -n "${pattern}" ] || return 0
         begin "clang-tidy ${CLANG_TIDY_VERSION}: ${label}"
-        "${run_clang_tidy}" -quiet -p "${build_dir}" "$@" "${pattern}" 2>&1 | tee -a "${report}" || failed+=("${label}")
+        "${run_clang_tidy}" -quiet -p "${build_dir}" -extra-arg-before="${assert_overlay}" "$@" "${pattern}" 2>&1 | tee -a "${report}" || failed+=("${label}")
         end
 }
 
@@ -173,7 +177,7 @@ header_pass() {
         if [ -n "${include_exclude}" ]; then exclude=(! -path "${include_exclude}"); fi
         mapfile -d '' headers < <(find "${include_dir}" -type f -name '*.hpp' "${exclude[@]}" -print0 | sort -z)
         for header in "${headers[@]}"; do
-                "${clang_tidy}" "${header}" -- -x c++-header "${cxx_std}" "${header_flags[@]}" -I"${include_dir}" "${adapted[@]}" \
+                "${clang_tidy}" -extra-arg-before="${assert_overlay}" "${header}" -- -x c++-header "${cxx_std}" "${header_flags[@]}" -I"${include_dir}" "${adapted[@]}" \
                         2>&1 | tee -a "${report}" || status=1
         done
         end

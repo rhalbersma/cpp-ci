@@ -94,23 +94,31 @@ jobs:
   budget:
     name: compile budget
     runs-on: ubuntu-24.04
+    # Debian testing packages every GCC rung, trunk included, where the runner's Ubuntu needs a PPA and a snapshot.
+    container: debian:testing
+    # Named, since a container's steps otherwise run in sh.
+    defaults:
+      run:
+        shell: bash
     env:
       VCPKG_BINARY_SOURCES: "clear;default,readwrite"
-      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-cache
       VCPKG_CACHE_KEY: vcpkg-compile-budget-
 
     steps:
+      # First, as the checkout needs its git. Where there is no container it does nothing.
+      - uses: rhalbersma/cpp-ci/.github/actions/debian-setup@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+
       # The whole history, so the merge base is there to check out beside the head.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@69ec501c4f68ad02921dbdf6c6088a7759a3b709
 
       - name: Resolve the toolchain on this rung
         id: toolchain
-        uses: rhalbersma/cpp-ci/.github/actions/toolchain@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/toolchain@69ec501c4f68ad02921dbdf6c6088a7759a3b709
         with:
           toolchain: clang
           tier: ${{ inputs.clang_tier }}
@@ -125,17 +133,27 @@ jobs:
 
       # Not a compiler here: only the standard library Clang pairs with is wanted.
       - name: Install the paired libstdc++
-        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@69ec501c4f68ad02921dbdf6c6088a7759a3b709
         with:
           version: ${{ steps.toolchain.outputs.gcc_version }}
           trunk: ${{ steps.toolchain.outputs.gcc_trunk }}
           symlink_binaries: "false"
 
       - name: Install Clang
-        uses: rhalbersma/cpp-ci/.github/actions/install-clang@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/install-clang@69ec501c4f68ad02921dbdf6c6088a7759a3b709
         with:
           version: ${{ steps.toolchain.outputs.version }}
           llvm_suffix: ${{ steps.toolchain.outputs.llvm_suffix }}
+
+      # At or above 4.2, the callers' floor; it does nothing where the image carries one.
+      - uses: rhalbersma/cpp-ci/.github/actions/install-cmake@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+
+      - name: Name the paths inside the container
+        run: |
+          set -euo pipefail
+          # Not the github.workspace expression, which names the path outside the container.
+          echo "VCPKG_DEFAULT_BINARY_CACHE=$GITHUB_WORKSPACE/vcpkg-cache" >> "$GITHUB_ENV"
+          echo "MEASUREMENTS=$RUNNER_TEMP/compile-budget" >> "$GITHUB_ENV"
 
       - name: Restore vcpkg binary cache
         if: hashFiles('vcpkg.json') != ''
@@ -148,11 +166,11 @@ jobs:
 
       - name: Check out vcpkg at the pinned commit
         if: hashFiles('vcpkg.json') != ''
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@69ec501c4f68ad02921dbdf6c6088a7759a3b709
 
       - name: Install the dependencies
         if: hashFiles('vcpkg.json') != ''
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@69ec501c4f68ad02921dbdf6c6088a7759a3b709
         with:
           triplet: ${{ inputs.vcpkg_triplet }}
           features: ${{ inputs.vcpkg_features }}
@@ -234,11 +252,11 @@ jobs:
         env:
           FLAGS: ${{ inputs.flags }}
           DEP_FLAGS: ${{ steps.deps.outputs.flags }}
-          RUNG_FLAGS: ${{ steps.toolchain.outputs.cxxflags }}
+          LIBSTDCXX_FLAG: --gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/${{ steps.toolchain.outputs.gcc_version }}
           TRIPLET: ${{ inputs.vcpkg_triplet }}
         run: |
           set -euo pipefail
-          flags="$RUNG_FLAGS $FLAGS$DEP_FLAGS"
+          flags="$LIBSTDCXX_FLAG $FLAGS$DEP_FLAGS"
           # -isystem, so a dependency's own warnings are not this budget's.
           if [ -d "vcpkg_installed/$TRIPLET/include" ]; then
             flags="$flags -isystem $GITHUB_WORKSPACE/vcpkg_installed/$TRIPLET/include"
@@ -246,7 +264,7 @@ jobs:
           echo "flags=$flags" >> "$GITHUB_OUTPUT"
 
       - name: Measure and compare
-        uses: rhalbersma/cpp-ci/.github/actions/compile-budget@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/compile-budget@69ec501c4f68ad02921dbdf6c6088a7759a3b709
         with:
           root: ${{ inputs.root }}
           base_root: ${{ steps.base.outputs.root }}
@@ -257,12 +275,12 @@ jobs:
           repeat: ${{ inputs.repeat }}
           threshold: ${{ inputs.threshold }}
           min_delta: ${{ inputs.min_delta }}
-          out_dir: ${{ runner.temp }}/compile-budget
+          out_dir: ${{ env.MEASUREMENTS }}
 
       - name: Upload the measurements
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: compile-budget
-          path: ${{ runner.temp }}/compile-budget/*.json
+          path: ${{ env.MEASUREMENTS }}/*.json
           if-no-files-found: ignore

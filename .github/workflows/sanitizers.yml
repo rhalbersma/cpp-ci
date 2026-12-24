@@ -146,7 +146,7 @@ jobs:
       legs: ${{ steps.cross.outputs.matrix }}
     steps:
       - id: gcc
-        uses: rhalbersma/cpp-ci/.github/actions/toolchain@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/toolchain@69ec501c4f68ad02921dbdf6c6088a7759a3b709
         with:
           mode: matrix
           toolchain: gcc
@@ -155,7 +155,7 @@ jobs:
           reduce_on_pr: ${{ inputs.reduce_on_pr }}
 
       - id: clang
-        uses: rhalbersma/cpp-ci/.github/actions/toolchain@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/toolchain@69ec501c4f68ad02921dbdf6c6088a7759a3b709
         with:
           mode: matrix
           toolchain: clang
@@ -168,7 +168,7 @@ jobs:
       # and a deliberate no-op for a caller that named none.
       - id: libcxx
         if: inputs.libcxx_tiers != ''
-        uses: rhalbersma/cpp-ci/.github/actions/toolchain@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/toolchain@69ec501c4f68ad02921dbdf6c6088a7759a3b709
         with:
           mode: matrix
           toolchain: clang
@@ -180,7 +180,7 @@ jobs:
       # action, the one table this workflow and a developer's local run share;
       # its script says why each leg is there.
       - id: cross
-        uses: rhalbersma/cpp-ci/.github/actions/sanitizer-legs@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/sanitizer-legs@69ec501c4f68ad02921dbdf6c6088a7759a3b709
         with:
           gcc_rungs: ${{ steps.gcc.outputs.matrix }}
           clang_rungs: ${{ steps.clang.outputs.matrix }}
@@ -190,27 +190,36 @@ jobs:
     name: ${{ matrix.name }} / ${{ matrix.compiler }} ${{ matrix.label }}
     needs: ladder
     runs-on: ubuntu-24.04
+    # Debian testing packages every GCC rung, and Clang's from apt.llvm.org install beside them. The libc++ leg
+    # stays on the runner itself, an empty name being no container.
+    container: ${{ matrix.libcxx != true && 'debian:testing' || '' }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.ladder.outputs.legs) }}
+    # Named, since a container's steps otherwise run in sh.
+    defaults:
+      run:
+        shell: bash
     env:
       VCPKG_BINARY_SOURCES: "clear;default,readwrite"
-      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-cache
 
     steps:
+      # First, as the checkout needs its git. Where there is no container it does nothing.
+      - uses: rhalbersma/cpp-ci/.github/actions/debian-setup@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # This repository's own actions by owner/repo@sha, not by ./ path: a
       # relative reference resolves against the caller's workspace, which
       # holds the caller's checkout and none of this. The pin keeps a caller's
       # pinned workflow from silently pulling actions off a moving main.
-      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@69ec501c4f68ad02921dbdf6c6088a7759a3b709
 
       # On the Clang legs this is the paired libstdc++ rather than a compiler.
       # The libc++ leg skips it: libc++ replaces libstdc++, which is its point.
       - name: Install GCC
         if: matrix.libcxx != true
-        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@69ec501c4f68ad02921dbdf6c6088a7759a3b709
         with:
           version: ${{ matrix.family == 'gcc' && matrix.version || matrix.gcc_version }}
           trunk: ${{ matrix.family == 'gcc' && matrix.trunk || matrix.gcc_trunk }}
@@ -218,7 +227,7 @@ jobs:
 
       - name: Install Clang
         if: matrix.family == 'clang'
-        uses: rhalbersma/cpp-ci/.github/actions/install-clang@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/install-clang@69ec501c4f68ad02921dbdf6c6088a7759a3b709
         with:
           version: ${{ matrix.version }}
           llvm_suffix: ${{ matrix.llvm_suffix }}
@@ -229,7 +238,7 @@ jobs:
       # test. See the naming step below for what went wrong without them.
       - name: Locate the overlay triplets
         id: overlay
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-overlay@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-overlay@69ec501c4f68ad02921dbdf6c6088a7759a3b709
 
       # Named once here rather than in every expression below, and the cache
       # key with them: it has to name the rung, or a tier change would restore
@@ -255,7 +264,7 @@ jobs:
           LABEL: ${{ matrix.label }}
           LEG: ${{ matrix.id }}
           LIBCXX: ${{ matrix.libcxx == true }}
-          CXXFLAGS_RUNG: ${{ matrix.cxxflags }}
+          LIBSTDCXX_FLAG: --gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/${{ matrix.gcc_version }}
           GCC_TRIPLET: ${{ inputs.vcpkg_gcc_triplet }}
           CLANG_TRIPLET: ${{ inputs.vcpkg_clang_triplet }}
           LIBCXX_TRIPLET: ${{ inputs.vcpkg_libcxx_triplet }}
@@ -293,14 +302,17 @@ jobs:
               echo "VCPKG_TRIPLET=${libcxx_triplet}" >> "$GITHUB_ENV"
             else
               echo "VCPKG_TRIPLET=${clang_triplet}"  >> "$GITHUB_ENV"
-              # The rung's own flags select a libstdc++ outside /usr. They are
+              # Clang's packages bring a libstdc++ too, and Clang takes the
+              # newest it finds unless pinned to its paired one. The pin is
               # for the legs that use one, and wrong for the libc++ leg, which
               # installs no GCC at all -- the same reasoning the Configure
               # step below applies to CMAKE_CXX_FLAGS.
-              echo "VCPKG_CLANG_FLAGS=${CXXFLAGS_RUNG}" >> "$GITHUB_ENV"
+              echo "VCPKG_CLANG_FLAGS=${LIBSTDCXX_FLAG}" >> "$GITHUB_ENV"
             fi
           fi
           echo "VCPKG_CACHE_KEY=vcpkg-sanitizers-${LEG}-${LABEL}-" >> "$GITHUB_ENV"
+          # Not the github.workspace expression, which names the path outside the container.
+          echo "VCPKG_DEFAULT_BINARY_CACHE=$GITHUB_WORKSPACE/vcpkg-cache" >> "$GITHUB_ENV"
           # Defined for every leg, so Configure below can name it unconditionally.
           echo "IGNORELIST_FLAG=" >> "$GITHUB_ENV"
 
@@ -323,6 +335,9 @@ jobs:
           IGNORE
           echo "IGNORELIST_FLAG=-fsanitize-ignorelist=$GITHUB_WORKSPACE/sanitizer-ignorelist.txt" >> "$GITHUB_ENV"
 
+      # At or above 4.2, the callers' floor; it does nothing where the image carries one.
+      - uses: rhalbersma/cpp-ci/.github/actions/install-cmake@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+
       - name: Report toolchain versions
         run: |
           "$TOOLCHAIN_CC" --version
@@ -341,10 +356,10 @@ jobs:
 
       # vcpkg at this repository's pin rather than the image's, so every leg resolves the same ports.
       - name: Check out vcpkg at the pinned commit
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@69ec501c4f68ad02921dbdf6c6088a7759a3b709
 
       - name: Install the test dependencies
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@69ec501c4f68ad02921dbdf6c6088a7759a3b709
         with:
           triplet: ${{ env.VCPKG_TRIPLET }}
           features: ${{ inputs.vcpkg_features }}
@@ -367,12 +382,12 @@ jobs:
       # sanitizer's own, so a repository can override what it chose.
       - name: Configure
         env:
-          # The rung's cxxflags point Clang at a libstdc++ living outside
-          # /usr -- the trunk snapshot's -- and are wrong for the libc++ leg
-          # twice over: it installs no GCC, so the path does not exist, and
+          # VCPKG_CLANG_FLAGS, set for the Clang legs on libstdc++ alone,
+          # pins Clang to its paired one. It would be wrong for the libc++
+          # leg twice over: it installs no GCC, so the path does not exist, and
           # libc++ is what it is there to use. clang-libc++.yml drops them for
           # the same reason.
-          SANITIZER_FLAGS: ${{ matrix.flags }} ${{ matrix.libcxx != true && matrix.cxxflags || '' }}
+          SANITIZER_FLAGS: ${{ matrix.flags }} ${{ env.VCPKG_CLANG_FLAGS }}
           CXX_FLAGS: ${{ inputs.cxx_flags }}
           OVERLAY_TRIPLETS: ${{ steps.overlay.outputs.triplets }}
           EXTRA_CMAKE: ${{ inputs.cmake_args }}

@@ -106,7 +106,7 @@ jobs:
       legs: ${{ steps.ladder.outputs.matrix }}
     steps:
       - id: ladder
-        uses: rhalbersma/cpp-ci/.github/actions/toolchain@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/toolchain@69ec501c4f68ad02921dbdf6c6088a7759a3b709
         with:
           mode: matrix
           toolchain: clang
@@ -131,12 +131,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@69ec501c4f68ad02921dbdf6c6088a7759a3b709
 
       # No paired libstdc++: libc++ replaces it, which is the point of this
       # workflow, and the ladder's gcc_version applies to the other one.
       - name: Install Clang and libc++
-        uses: rhalbersma/cpp-ci/.github/actions/install-clang@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/install-clang@69ec501c4f68ad02921dbdf6c6088a7759a3b709
         with:
           version: ${{ matrix.version }}
           llvm_suffix: ${{ matrix.llvm_suffix }}
@@ -144,7 +144,7 @@ jobs:
 
       - name: Locate the overlay triplets
         id: overlay
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-overlay@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-overlay@69ec501c4f68ad02921dbdf6c6088a7759a3b709
 
       - name: Name the toolchain and its cache
         env:
@@ -155,6 +155,9 @@ jobs:
           echo "TOOLCHAIN_CC=clang-${VERSION}"    >> "$GITHUB_ENV"
           echo "TOOLCHAIN_CXX=clang++-${VERSION}" >> "$GITHUB_ENV"
           echo "VCPKG_CACHE_KEY=vcpkg-clang-libcxx-${LABEL}-" >> "$GITHUB_ENV"
+
+      # At or above 4.2, the callers' floor; it does nothing where the image carries one.
+      - uses: rhalbersma/cpp-ci/.github/actions/install-cmake@69ec501c4f68ad02921dbdf6c6088a7759a3b709
 
       - name: Report toolchain versions
         run: |
@@ -176,10 +179,10 @@ jobs:
 
       # vcpkg at this repository's pin rather than the image's, so every leg resolves the same ports.
       - name: Check out vcpkg at the pinned commit
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@69ec501c4f68ad02921dbdf6c6088a7759a3b709
 
       - name: Install the test dependencies
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@69ec501c4f68ad02921dbdf6c6088a7759a3b709
         with:
           triplet: ${{ inputs.vcpkg_triplet }}
           features: ${{ inputs.vcpkg_features }}

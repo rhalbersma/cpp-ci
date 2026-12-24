@@ -110,9 +110,9 @@ family the resolver knows.
 
 | Family | Platform | Standard library | Stable | Qualification | Development |
 | :----- | :------- | :--------------- | :----- | :------------ | :---------- |
-| `gcc` | Linux, `ubuntu-24.04` | libstdc++ | 15 | 16 | 17-SVN |
+| `gcc` | Linux, `debian:testing` | libstdc++ | 15 | 16 | 17-SVN |
 | `mingw` | Windows, `windows-2022` | libstdc++ | 15 | 16 | — |
-| `clang` | Linux, `ubuntu-24.04` | libstdc++ | 22 (libstdc++ 15) | 23 (libstdc++ 16) | 24-SVN (libstdc++ 17-SVN) |
+| `clang` | Linux, `debian:testing` | libstdc++ | 22 (libstdc++ 15) | 23 (libstdc++ 16) | 24-SVN (libstdc++ 17-SVN) |
 | `clang` | Linux, `ubuntu-24.04` | libc++ | 22 | 23 | 24-SVN |
 | `apple-clang` | macOS | libc++ | Xcode 16.4, `macos-15` | Xcode 26.6, `macos-26` | — |
 | `msvc` | Windows | MSVC STL | 2022, `windows-2022` | 2026, `windows-2025` | 2026-Preview, `windows-2025` |
@@ -138,6 +138,17 @@ to the MSVC rungs moves both. The clang-cl release itself is whichever one the
 selected Visual Studio bundles: a runner-image fact, not something this
 repository pins, and the one number in a caller's matrix that this table cannot
 promise to keep current.
+
+The two libstdc++ rows run in a `debian:testing` container on `ubuntu-24.04`,
+as every job with a GCC in it does but `codeql.yml`: Debian testing packages all
+three GCC rungs, the trunk one as a snapshot, where Ubuntu needs a PPA for the
+first two and a third party's archive for the last. Clang still comes from
+apt.llvm.org, and each leg pins it to its rung's libstdc++, since its packages
+can bring a newer one, which it would otherwise pick. The snapshot is
+built with development checking, so its drivers pass `-fno-checking`.
+
+Callers require CMake 4.2. `install-cmake` puts one on `PATH` wherever the image
+or container has none that new.
 
 The runner images are not uniform across the Windows rows. The `msvc` rungs are
 tied to theirs: Visual Studio 18 ships on `windows-2025` and VS 17 on
@@ -977,7 +988,7 @@ tools/boost-test.sh build/boost-test clang++-22 -stdlib=libc++
 
 ## Running a caller's Linux legs locally
 
-[`tools/ci_local.py`](tools/ci_local.py) runs on that toolchain the legs a
+[`tools/ci_local.py`](tools/ci_local.py) runs the legs a
 caller's CI runs on Linux, so a change breaks locally, with no queue, and CI
 confirms rather than discovers. It reads no list of its own: every job in the
 caller's `.github/workflows/*.yml` whose `uses:` names a workflow here is a leg
@@ -999,7 +1010,30 @@ tools/ci_local.py --caller ../xstd-ints 'gcc-*' format  # the legs named or matc
 tools/ci_local.py --caller ../xstd-ints --keep-going    # every leg, whatever fails
 tools/ci_local.py --caller ../xstd-ints --dry-run gcc-15  # the commands, without running them
 tools/ci_local.py --caller ../xstd-ints --deps system   # against what is installed, not through vcpkg
+tools/ci_local.py --caller ../xstd-ints --toolchain host  # this machine's compilers in place of CI's container
 ```
+
+CI's GCC, Clang with libstdc++, clang-tidy, coverage, sanitizer and consumption
+jobs run in a `debian:testing` container, and so do their legs here; `--list`
+marks them with a `*`. [`tools/container.sh`](tools/container.sh) builds the
+image they share from the workflow's own base and the same action scripts those
+jobs run, `debian-setup.sh`, `install-cmake.sh`, `install-gcc.sh`,
+`install-clang.sh` and gcovr's pins, once for every rung, so there is no second
+definition to keep in step. It builds when a run first needs it, which takes
+some minutes and several gigabytes: after a repin that changes any of those
+files, and once a week, since CI's jobs install Debian testing and LLVM's
+snapshots as they are that day. A cloud session starts without an image and so
+builds one per container; where nothing started Docker there, the script does.
+With `--deps system` the manifest's `[setup] apt` packages go into a small image
+on top of the shared one. The libc++ legs, clang-format, actionlint, the audit and a caller's own
+`[local]` legs run on the machine itself, on what `setup-toolchain.sh` installs.
+
+It needs Docker, and stops with the reason where no daemon answers.
+`--toolchain host`, or `CI_LOCAL_TOOLCHAIN=host`, builds those legs with
+`setup-toolchain.sh`'s compilers instead: a released GCC from the toolchain PPA
+and the trunk one from the snapshot in `/opt/gcc-latest`, whose dates can differ
+from CI's. Such a run records nothing for `enqueue.sh`. Each Clang rung is
+pinned to its paired libstdc++ in both.
 
 Legs run cheapest first: actionlint and format, the suite legs at the stable
 tier, the suite legs at the other tiers, clang-tidy, coverage, the sanitizers,
@@ -1029,13 +1063,6 @@ Where a local run differs from CI's, and why:
   exclude one another, so a machine holds one, and CI gives each libc++ leg a
   runner of its own. The other rungs' libc++ and sanitizer legs are listed as
   skipped.
-- **An explicit libstdc++ for Clang.** A CI job installs only the GCC it pairs
-  with Clang; a local machine holds every GCC, and Clang picks the newest. A
-  Clang rung whose `cxxflags` are empty gets
-  `--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/<gcc_version>` in the
-  project's flags and in `VCPKG_CLANG_FLAGS`, and the clang-tidy legs get the
-  `gcc_tier`'s. clang-tidy's header pass runs outside the compile database and
-  still sees the newest libstdc++.
 - **One vcpkg binary cache.** Dependencies install through the CMake
   toolchain's manifest install into each leg's tree, never into the caller's
   checkout, against vcpkg's default binary cache, `VCPKG_DEFAULT_BINARY_CACHE`
@@ -1064,10 +1091,11 @@ Where a local run differs from CI's, and why:
   available memory holds at `build_memory_mib` each, coverage's included, and
   `reduce_on_pr` never applies: a local run is a push.
 
-`self-check.yml` runs its unit tests, on fixture stubs and with no compiler.
+`self-check.yml` runs its unit tests, on fixture stubs and with no compiler, and
+then builds the image and runs a small caller's legs in it at every rung.
 
-A run of every leg, without `--quick`, `--stable` or a leg named, that passes on
-a clean tree records its `HEAD` in the checkout's git directory, at
+A run of every leg, without `--quick`, `--stable`, `--toolchain host` or a leg
+named, that passes on a clean tree records its `HEAD` in the checkout's git directory, at
 `cpp-ci/ci-local-green`. Nothing is committed, and a later commit or an
 uncommitted change makes the record stale.
 
