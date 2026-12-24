@@ -6,8 +6,8 @@
 
 """Run a caller's Linux CI legs locally, derived from the caller's own workflow stubs.
 
-    ci_local.py [--caller DIR] [--out DIR] [--deps {vcpkg,system}] [--list] [--dry-run] [--keep-going] [--quick]
-                [--stable] [LEG_OR_GLOB ...]
+    ci_local.py [--caller DIR] [--out DIR] [--deps {vcpkg,system}] [--toolchain {container,host}] [--list]
+                [--dry-run] [--keep-going] [--quick] [--stable] [LEG_OR_GLOB ...]
 
 The stubs are the single source. Every job in the caller's .github/workflows/*.yml whose uses: names
 rhalbersma/cpp-ci/.github/workflows/<name>.yml@<sha> is a leg source: its with: inputs override that shared
@@ -55,13 +55,20 @@ builds a Boost.Test of its own with tools/boost-test.sh into <out>/boost-test-<l
 fails the leg. The qualification tier's libstdc++ links the installed one. A consumption stub with vcpkg: true builds
 against the installed packages, and the implicit-conversion ignorelist names <prefix>/include as foreign code.
 
+--toolchain picks the compilers of the legs whose workflow runs them in a container, CI_LOCAL_TOOLCHAIN where the flag
+is not given. container, the default, runs each of their commands in the image tools/container.sh builds from the
+scripts CI's own jobs run in debian:testing, so a leg here has the compilers it has there; without a Docker daemon the
+run stops before its first leg. host takes this machine's instead, which tools/setup-toolchain.sh installs: a released
+GCC from the toolchain PPA, and the trunk one from the snapshot in /opt/gcc-latest. Clang picks the newest GCC it finds,
+so either way each rung is pinned to its own libstdc++, as in CI. The other legs, libc++'s and clang-format's among
+them, run on this machine, as CI runs them on its runner. A build tree is deleted before a leg reuses it with another
+toolchain than it was built with. In the container the caller, the build trees and the vcpkg checkout keep their paths,
+and the installed dependencies of --deps system are under /opt/deps.
+
 What differs from CI, and why:
 
 - The libc++ legs run at the stable rung alone. Apt's libc++ packages exclude one another, so a machine holds one, and
   CI gives each libc++ leg a runner of its own. The sanitizer legs likewise run at the stable rung; CI runs the rest.
-- CI's GCC and Clang legs run in a debian:testing container, where GCC is Debian's package at every rung; here a
-  released GCC comes from the toolchain PPA and the trunk one is the snapshot in /opt/gcc-latest. Clang picks the newest
-  GCC it finds, so each rung is pinned to its own libstdc++ as in CI, by the path that GCC has here.
 - With --deps vcpkg, vcpkg installs from the CMake toolchain's manifest install into the leg's own tree, never into
   the caller's checkout, against vcpkg's default binary cache (VCPKG_DEFAULT_BINARY_CACHE, else
   ~/.cache/vcpkg/archives), which every leg and every caller share; the ABI hash in each archive's name keeps compilers
@@ -72,6 +79,7 @@ What differs from CI, and why:
 """
 
 import argparse
+import contextlib
 import dataclasses
 import fnmatch
 import functools
@@ -79,6 +87,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -100,8 +109,12 @@ SINGLE = {"actionlint": "actionlint", "clang-format": "format", "coverage": "cov
 MODELS = ("find_package", "add_subdirectory", "fetch_content")
 BINARY_SOURCES = "clear;default,readwrite"
 DEPS = ("vcpkg", "system")
+TOOLCHAINS = ("container", "host")
+CONTAINER = re.compile(r"debian:[a-z0-9.-]+")
+CONTAINER_DEPS = Path("/opt/deps")
 GREEN_STAMP = "cpp-ci/ci-local-green"
 DEFAULT_PREFIX = "/usr/local"
+TOOLCHAIN_STAMP = ".cpp-ci-toolchain"
 
 # Run order: the cheapest checks first, so a slip fails in seconds rather than after an hour of compiling. A leg's
 # order is (group, tier, place within the group, stub file, stub position).
@@ -144,12 +157,14 @@ class Leg:
     steps: list[Step] = dataclasses.field(default_factory=list)
     skip: str = ""
     stub: tuple = ()
+    container: bool = False
 
 
 @dataclasses.dataclass
 class Context:
     """What every leg is built from: the caller, where legs build, this checkout, vcpkg, the build parallelism, the
-    toolchain table, and whether dependencies come from vcpkg or from what is installed in boost_prefix."""
+    toolchain table, whether dependencies come from vcpkg or from what is installed in boost_prefix, whether the
+    containerized workflows' legs take the container's compilers, and whether this context is such a leg's own."""
 
     caller: Path
     out: Path
@@ -159,6 +174,8 @@ class Context:
     table: dict | None = None
     deps: str = "vcpkg"
     boost_prefix: Path = Path(os.environ.get("BOOST_PREFIX") or DEFAULT_PREFIX)
+    toolchain: str = "container"
+    contained: bool = False
 
     def __post_init__(self):
         if self.table is None:
@@ -178,6 +195,12 @@ class Context:
 
     def system(self):
         return self.deps == "system"
+
+    def inside(self, workflow, libcxx=False):
+        """The context a workflow's leg is built from: the container's view, where its job runs in one."""
+        if self.toolchain != "container" or libcxx or not containerized(self.cpp_ci, workflow):
+            return self
+        return dataclasses.replace(self, contained=True, boost_prefix=CONTAINER_DEPS)
 
     def prefixes(self, arch="x64"):
         """Where a leg finds installed dependencies: the prefix, and for an x86 leg its -m32 copy first."""
@@ -222,6 +245,16 @@ def defaults(cpp_ci, workflow):
     return {name: spec.get("default", "") for name, spec in declared.items()}
 
 
+@functools.cache
+def containerized(cpp_ci, workflow):
+    """Whether a job of the shared workflow runs in a Debian container, a libc++ leg of its matrix apart."""
+    path = cpp_ci / f".github/workflows/{workflow}.yml"
+    if not path.is_file():
+        return False
+    jobs = (yaml.safe_load(path.read_text()) or {}).get("jobs") or {}
+    return any(CONTAINER.search(str(job.get("container") or "")) for job in jobs.values())
+
+
 def inputs(ctx, workflow, given):
     """The stub's with: over the shared workflow's defaults, with github.workspace read as the caller's root."""
     merged = dict(defaults(ctx.cpp_ci, workflow))
@@ -255,16 +288,16 @@ def build_type(types):
     return "Debug" if "Debug" in listed or not listed else listed[0]
 
 
-def libstdcxx_flag(gcc_version, gcc_trunk):
-    """The flag that pins Clang to one GCC's libstdc++, where a CI runner would hold that GCC alone."""
-    if truthy(gcc_trunk):
+def libstdcxx_flag(ctx, gcc_version, gcc_trunk):
+    """The flag that pins Clang to one GCC's libstdc++: the container's trunk GCC is a package like the others."""
+    if truthy(gcc_trunk) and not ctx.contained:
         return "--gcc-toolchain=/opt/gcc-latest"
     return f"--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/{gcc_version}"
 
 
-def clang_flags(entry):
-    """A Clang rung's cxxflags, or, where they are empty, the flag pinning it to its paired libstdc++."""
-    return entry["cxxflags"] or libstdcxx_flag(entry["gcc_version"], entry["gcc_trunk"])
+def clang_flags(ctx, entry):
+    """The flag pinning a Clang rung to its paired libstdc++."""
+    return libstdcxx_flag(ctx, entry["gcc_version"], entry["gcc_trunk"])
 
 
 def features_arg(features):
@@ -284,7 +317,7 @@ def vcpkg_args(ctx, source, triplet, features, overlay=True, arch="x64"):
     return args + ([f"-DVCPKG_OVERLAY_TRIPLETS={ctx.overlay()}"] if overlay else [])
 
 
-def boost_test_flags(family, entry, arch="x64"):
+def boost_test_flags(ctx, family, entry, arch="x64"):
     """The flags choosing a leg's standard library or target where these differ from the stable GCC's, whose Boost.Test
     --deps system finds installed: libc++, a trunk libstdc++ or -m32. None where the installed one links."""
     if family == "libcxx" or entry.get("libcxx") is True:
@@ -292,7 +325,7 @@ def boost_test_flags(family, entry, arch="x64"):
     elif family == "gcc" and truthy(entry.get("trunk")):
         flags = []
     elif family == "clang" and truthy(entry.get("gcc_trunk")):
-        flags = clang_flags(entry).split()
+        flags = clang_flags(ctx, entry).split()
     elif arch == "x86":
         flags = []
     else:
@@ -347,7 +380,8 @@ def label_name(label):
 
 def suite_legs(ctx, stub, given, family, position):
     """gcc.yml, clang.yml or clang-libc++.yml: one leg per tier, libc++ at the stable tier alone."""
-    file, job_id = stub[:2]
+    file, job_id, workflow = stub[:3]
+    ctx = ctx.inside(workflow)
     btype = build_type(given["build_types"])
     arch = given.get("arch", "x64")
     if arch not in ("x64", "x86"):
@@ -371,8 +405,8 @@ def suite_legs(ctx, stub, given, family, position):
         elif family == "clang":
             cc, cxx = f"clang-{version}", f"clang++-{version}"
             triplet = given["vcpkg_triplet"]
-            flags = [f"-DCMAKE_CXX_FLAGS={clang_flags(entry)} {given['cxx_flags']}"]
-            env |= {"VCPKG_CLANG_VERSION": version, "VCPKG_CLANG_FLAGS": clang_flags(entry)}
+            flags = [f"-DCMAKE_CXX_FLAGS={clang_flags(ctx, entry)} {given['cxx_flags']}"]
+            env |= {"VCPKG_CLANG_VERSION": version, "VCPKG_CLANG_FLAGS": clang_flags(ctx, entry)}
         else:
             cc, cxx = f"clang-{version}", f"clang++-{version}"
             triplet = given["vcpkg_triplet"]
@@ -380,9 +414,9 @@ def suite_legs(ctx, stub, given, family, position):
             env["VCPKG_CLANG_VERSION"] = version
         extra = " ".join(part for part in (given["cxx_flags"], given["cmake_args"]) if part)
         local = not (family == "libcxx" and tier != "stable")
-        prepare, found = boost_test(ctx, ctx.caller, name, cxx, boost_test_flags(family, entry, arch)) if local else ([], [])
+        prepare, found = boost_test(ctx, ctx.caller, name, cxx, boost_test_flags(ctx, family, entry, arch)) if local else ([], [])
         what = f"{file}/{job_id}: {cxx} {btype}{' ' + extra if extra else ''}, {deps_shown(ctx, triplet, prepare)}"
-        leg = Leg(name, order, tier, what, stub=stub)
+        leg = Leg(name, order, tier, what, stub=stub, container=ctx.contained)
         if not local:
             leg.skip = "libc++ runs at the stable rung locally: apt's libc++ packages exclude one another; CI runs this rung"
             leg.order = (SKIPPED, 0, 0, file, position)
@@ -413,9 +447,10 @@ def local_paths(value, ctx, build):
 
 def tidy_legs(ctx, stub, given, position):
     """clang-tidy.yml: one leg per tier, its Debug configure, then the clang-tidy action's script."""
-    file, job_id = stub[:2]
+    file, job_id, workflow = stub[:3]
+    ctx = ctx.inside(workflow)
     libstdcxx = rung(ctx, "gcc", given["gcc_tier"], stub)
-    pairing = libstdcxx_flag(libstdcxx["version"], libstdcxx["trunk"])
+    pairing = libstdcxx_flag(ctx, libstdcxx["version"], libstdcxx["trunk"])
     legs = []
     for tier, entry in rungs(ctx, "clang", given["tiers"]):
         name = f"{base_name(job_id)}-{label_name(entry['label'])}"
@@ -446,13 +481,14 @@ def tidy_legs(ctx, stub, given, position):
         legs.append(Leg(name, (TIDY, TIERS.index(tier), 0, file, position), tier, what, [
             Step(configure, env),
             Step(["bash", ctx.script("clang-tidy")], tidy_env, ctx.caller),
-        ], stub=stub))
+        ], stub=stub, container=ctx.contained))
     return legs
 
 
 def coverage_leg(ctx, stub, given, name, position):
     """coverage.yml: the stable GCC's --coverage build and tests, then the gcovr action's script."""
-    file, job_id = stub[:2]
+    file, job_id, workflow = stub[:3]
+    ctx = ctx.inside(workflow)
     entry = rung(ctx, "gcc", given["gcc_tier"], stub)
     version = entry["version"]
     source = (ctx.caller / given["source_dir"]).resolve()
@@ -477,7 +513,7 @@ def coverage_leg(ctx, stub, given, name, position):
     build_step, test_step = build_and_test(ctx, build, given, env)
     return Leg(name, (COVERAGE, 0, 0, file, position), given["gcc_tier"], what, [
         Step(configure, env), build_step, clear, test_step, Step(["bash", ctx.script("gcovr")], gcovr_env, source),
-    ], stub=stub)
+    ], stub=stub, container=ctx.contained)
 
 
 def matrix(ctx, family, tiers):
@@ -500,7 +536,8 @@ IGNORELIST = ("src:*/include/c++/*", "src:*/lib/clang/*/include/*", "src:*/vcpkg
 
 def sanitizer_legs(ctx, stub, given, position):
     """sanitizers.yml: each crossed leg built and tested as its build job does; the stable rung alone locally."""
-    file, job_id = stub[:2]
+    file, job_id, workflow = stub[:3]
+    host = ctx
     libcxx = matrix(ctx, "clang", given["libcxx_tiers"]) if csv(given["libcxx_tiers"]) else None
     entries = cross(ctx, matrix(ctx, "gcc", given["gcc_tiers"]), matrix(ctx, "clang", given["clang_tiers"]), libcxx)
     legs = []
@@ -509,8 +546,9 @@ def sanitizer_legs(ctx, stub, given, position):
         build = ctx.leg_dir(name)
         version = entry["version"]
         is_libcxx = entry.get("libcxx") is True
+        ctx = host.inside(workflow, is_libcxx)
         what = f"{file}/{job_id}: {entry['name']} / {entry['compiler']} {entry['label']}"
-        leg = Leg(name, (SANITIZERS, 0, index, file, position), entry["tier"], what, stub=stub)
+        leg = Leg(name, (SANITIZERS, 0, index, file, position), entry["tier"], what, stub=stub, container=ctx.contained)
         if entry["tier"] != "stable":
             leg.skip = "sanitizers run at the stable rung locally; CI runs this rung"
             leg.order = (SKIPPED, 0, 0, file, position)
@@ -527,9 +565,9 @@ def sanitizer_legs(ctx, stub, given, position):
             if is_libcxx:
                 triplet = given["vcpkg_libcxx_triplet"]
             else:
-                triplet, rung_flags = given["vcpkg_clang_triplet"], clang_flags(entry)
+                triplet, rung_flags = given["vcpkg_clang_triplet"], clang_flags(ctx, entry)
                 env["VCPKG_CLANG_FLAGS"] = rung_flags
-        steps, found = boost_test(ctx, ctx.caller, name, cxx, boost_test_flags("libcxx" if is_libcxx else entry["family"], entry))
+        steps, found = boost_test(ctx, ctx.caller, name, cxx, boost_test_flags(ctx, "libcxx" if is_libcxx else entry["family"], entry))
         if steps:
             leg.what += ", its own Boost.Test"
         ignorelist = ""
@@ -553,7 +591,8 @@ def sanitizer_legs(ctx, stub, given, position):
 
 def consumption_leg(ctx, stub, given, name, position):
     """consumption.yml: install the library, then build and run each consumption model the caller has."""
-    file, job_id = stub[:2]
+    file, job_id, workflow = stub[:3]
+    ctx = ctx.inside(workflow)
     entry = rung(ctx, "gcc", given["gcc_tier"], stub)
     version = entry["version"]
     cc, cxx = f"gcc-{version}", f"g++-{version}"
@@ -613,7 +652,7 @@ def consumption_leg(ctx, stub, given, name, position):
         steps += [Step(configure, env), Step(["cmake", "--build", str(build), "-v"]), Step([str(build / "main")])]
     source = (" through vcpkg" if through_vcpkg else f" against {ctx.boost_prefix}") if use_vcpkg else ""
     what = f"{file}/{job_id}: {cxx}, {' '.join(models) or 'no model'}{source}"
-    return Leg(name, (CONSUMPTION, 0, 0, file, position), given["gcc_tier"], what, steps, stub=stub)
+    return Leg(name, (CONSUMPTION, 0, 0, file, position), given["gcc_tier"], what, steps, stub=stub, container=ctx.contained)
 
 
 def format_leg(ctx, stub, given, name, position):
@@ -779,13 +818,20 @@ def deps_line(ctx):
     return f"dependencies: --deps vcpkg, from {ctx.vcpkg_root}"
 
 
+def toolchain_line(ctx):
+    """Which compilers the containerized workflows' legs run, for the listing and the dry run."""
+    if ctx.toolchain == "container":
+        return "toolchain: --toolchain container; a leg marked * runs in the image tools/container.sh builds"
+    return "toolchain: --toolchain host, this machine's own compilers, where CI's run in a container"
+
+
 def listing(ctx, legs):
     """--list: every runnable leg in run order with what it runs, then the skipped ones with their reason."""
     width = max([19, *(len(leg.name) for leg in legs)])
     pinned, head = pins(ctx)
     lines = [f"caller {ctx.caller}, pinning cpp-ci {', '.join(pinned) or 'nowhere'}; this checkout is {head}",
-             f"legs build under {ctx.out}", deps_line(ctx), "", "run, in order:"]
-    lines += [f"  {leg.name:<{width}}  {leg.what}" for leg in legs if not leg.skip]
+             f"legs build under {ctx.out}", deps_line(ctx), toolchain_line(ctx), "", "run, in order:"]
+    lines += [f"{'*' if leg.container else ' '} {leg.name:<{width}}  {leg.what}" for leg in legs if not leg.skip]
     lines += ["", "skipped:"]
     lines += [f"  {leg.name:<{width}}  {leg.what}: {leg.skip}" for leg in legs if leg.skip]
     return "\n".join(lines)
@@ -799,6 +845,55 @@ def environment(ctx, step):
     return env | step.env
 
 
+def image(ctx):
+    """The container image's name, from tools/container.sh, which builds it where this machine has none. The manifest's
+    apt packages go in with --deps system, as setup-toolchain.sh installs them on this machine for it."""
+    packages = manifest(ctx.caller).get("setup", {}).get("apt", []) if ctx.system() else []
+    script = ["bash", str(ctx.cpp_ci / "tools/container.sh"), *(["--apt", ",".join(packages)] if packages else [])]
+    built = subprocess.run(script, stdout=subprocess.PIPE, text=True, check=False)
+    if built.returncode != 0:
+        raise SystemExit("no container to run CI's legs in")
+    return built.stdout.strip()
+
+
+def mounts(ctx):
+    """The host paths a containerized step sees: (source, target, mode), what it writes at the same path as here."""
+    cache = Path(os.environ.get("VCPKG_DEFAULT_BINARY_CACHE") or Path.home() / ".cache/vcpkg/archives")
+    bound = [(ctx.cpp_ci, ctx.cpp_ci, "ro"), (ctx.caller, ctx.caller, "rw"), (ctx.out, ctx.out, "rw")]
+    if ctx.system():
+        return [*bound, (ctx.boost_prefix, CONTAINER_DEPS, "ro")]
+    return [*bound, (ctx.vcpkg_root, ctx.vcpkg_root, "rw"), (cache, cache, "rw")]
+
+
+def contained(ctx, step, tag):
+    """A step as the docker run that takes it into the container, as this user and with this machine's network."""
+    argv = ["docker", "run", "--rm", "--init", "--network", "host", "--user", f"{os.getuid()}:{os.getgid()}"]
+    for source, target, mode in mounts(ctx):
+        argv += ["--volume", f"{source}:{target}:{mode}"]
+    # Named without a value, a variable passes on what it has here, and nothing where it is unset.
+    for name in ("HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy"):
+        argv += ["--env", name]
+    env = {"HOME": "/tmp", "PYTHONDONTWRITEBYTECODE": "1"}
+    if not ctx.system():
+        env |= {"VCPKG_ROOT": str(ctx.vcpkg_root), "VCPKG_DEFAULT_BINARY_CACHE": str(mounts(ctx)[-1][0])}
+    for name, value in (env | step.env).items():
+        argv += ["--env", f"{name}={value}"]
+    return Step([*argv, "--workdir", str(step.cwd or ctx.caller), tag, *step.argv])
+
+
+def claim(ctx, leg, toolchain):
+    """Marks a leg's build tree with the toolchain it is built with, deleting one that another built."""
+    tree = ctx.leg_dir(leg.name)
+    stamp = tree / TOOLCHAIN_STAMP
+    with contextlib.suppress(FileNotFoundError):
+        # A tree without a stamp is this machine's own compilers', the only ones that built any before stamps.
+        built_with = stamp.read_text(encoding="utf-8").strip() if stamp.is_file() else "host"
+        if tree.is_dir() and built_with != toolchain:
+            shutil.rmtree(tree)
+    tree.mkdir(parents=True, exist_ok=True)
+    stamp.write_text(f"{toolchain}\n", encoding="utf-8")
+
+
 def shown(step):
     """A step as a shell line: its directory, its environment and its command."""
     prefix = f"(cd {shlex.quote(str(step.cwd))} && " if step.cwd else ""
@@ -806,10 +901,12 @@ def shown(step):
     return f"{prefix}{assignments}{shlex.join(step.argv)}{')' if step.cwd else ''}"
 
 
-def run_leg(ctx, leg, log):
-    """A leg's steps in order into its log, stopping at the first that fails; whether every step passed."""
+def run_leg(ctx, leg, log, tag=None):
+    """A leg's steps in order into its log, stopping at the first that fails; whether every step passed. A containerized
+    leg takes each into the image tag names."""
+    claim(ctx, leg, tag if leg.container else "host")
     with log.open("w") as stream:
-        for step in leg.steps:
+        for step in (contained(ctx, step, tag) if leg.container else step for step in leg.steps):
             stream.write(f"+ {shown(step)}\n")
             stream.flush()
             try:
@@ -827,6 +924,10 @@ def run_leg(ctx, leg, log):
 def run(ctx, legs, keep_going):
     """Runs the legs, then prints one line per leg; the exit status, non-zero when any failed."""
     ctx.out.mkdir(parents=True, exist_ok=True)
+    tag = image(ctx) if any(leg.container and not leg.skip for leg in legs) else None
+    if tag and not ctx.system():
+        # Docker would create a missing directory as root's.
+        mounts(ctx)[-1][0].mkdir(parents=True, exist_ok=True)
     width = max([19, *(len(leg.name) for leg in legs)])
     results, failed = [], False
     for leg in legs:
@@ -839,7 +940,7 @@ def run(ctx, legs, keep_going):
         print(f"== {leg.name}", flush=True)
         log = ctx.out / f"{leg.name}.log"
         start = time.monotonic()
-        verdict = "pass" if run_leg(ctx, leg, log) else "FAIL"
+        verdict = "pass" if run_leg(ctx, leg, log, tag) else "FAIL"
         failed |= verdict == "FAIL"
         results.append(f"{verdict:<4} {leg.name:<{width}} {round(time.monotonic() - start):>5}s  {log}")
     print("\n".join(results))
@@ -874,11 +975,11 @@ def record_green(caller, head):
     print(f"recorded {head[:7]} as green in {stamp}")
 
 
-def deps_mode(flag, environ=os.environ):
-    """--deps where given, else CI_LOCAL_DEPS, else vcpkg."""
-    mode = flag or environ.get("CI_LOCAL_DEPS") or "vcpkg"
-    if mode not in DEPS:
-        raise SystemExit(f"CI_LOCAL_DEPS is {' or '.join(DEPS)}, not '{mode}'")
+def chosen_mode(flag, variable, modes, environ=os.environ):
+    """The flag where given, else the environment variable, else the first of the modes."""
+    mode = flag or environ.get(variable) or modes[0]
+    if mode not in modes:
+        raise SystemExit(f"{variable} is {' or '.join(modes)}, not '{mode}'")
     return mode
 
 
@@ -888,6 +989,8 @@ def main(argv=None):
     parser.add_argument("--out", type=Path, help="where legs build and log (default: <caller>/build/ci-local)")
     parser.add_argument("--deps", choices=DEPS, help="where vcpkg.json's dependencies come from: vcpkg builds them, "
                         "system takes what is installed (default: CI_LOCAL_DEPS, else vcpkg)")
+    parser.add_argument("--toolchain", choices=TOOLCHAINS, help="whose compilers run the legs CI runs in a container: a "
+                        "container built as CI's is, or this machine's own (default: CI_LOCAL_TOOLCHAIN, else container)")
     parser.add_argument("--list", action="store_true", help="list the legs in run order, and the skipped ones, and exit")
     parser.add_argument("--dry-run", action="store_true", help="print each selected leg's commands instead of running them")
     parser.add_argument("-k", "--keep-going", action="store_true", help="run every selected leg, whatever fails")
@@ -900,16 +1003,18 @@ def main(argv=None):
     caller = args.caller.resolve()
     if not (caller / ".github/workflows").is_dir():
         raise SystemExit(f"{caller} has no .github/workflows: pass the caller's checkout with --caller")
-    ctx = Context(caller, (args.out or caller / "build/ci-local").resolve(), deps=deps_mode(args.deps))
+    ctx = Context(caller, (args.out or caller / "build/ci-local").resolve(),
+                  deps=chosen_mode(args.deps, "CI_LOCAL_DEPS", DEPS),
+                  toolchain=chosen_mode(args.toolchain, "CI_LOCAL_TOOLCHAIN", TOOLCHAINS))
     legs = discover(ctx)
     if args.list:
         print(listing(ctx, select(legs, args.legs, args.stable, runnable_only=False)))
         return 0
     chosen = select(quick(legs) if args.quick else legs, args.legs, args.stable)
     if args.dry_run:
-        print(f"# {deps_line(ctx)}")
+        print(f"# {deps_line(ctx)}\n# {toolchain_line(ctx)}")
         for leg in chosen:
-            print(f"== {leg.name}" + (f"  (skipped: {leg.skip})" if leg.skip else ""))
+            print(f"== {leg.name}{' *' if leg.container else ''}" + (f"  (skipped: {leg.skip})" if leg.skip else ""))
             print("\n".join(shown(step) for step in leg.steps))
         return 0
     if (caller / "vcpkg.json").is_file():
@@ -921,8 +1026,10 @@ def main(argv=None):
     full = not (args.quick or args.stable or args.legs)
     head = clean_head(caller) if full else None
     status = run(ctx, chosen, args.keep_going)
-    if full and status == 0:
+    if full and status == 0 and ctx.toolchain == "container":
         record_green(caller, head)
+    elif full and status == 0:
+        print("green, but not recorded for tools/enqueue.sh: --toolchain host builds with other compilers than CI's")
     return status
 
 
