@@ -124,7 +124,7 @@ jobs:
       # is what reports them: VS 2026 wants the newer image and VS 2022 the
       # older one, so each leg carries its own runner.
       - id: ladder
-        uses: rhalbersma/cpp-ci/.github/actions/toolchain@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/toolchain@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
         with:
           mode: matrix
           toolchain: msvc
@@ -169,7 +169,10 @@ jobs:
       - name: Install the MSVC Preview toolset
         if: matrix.preview_channel == 'true'
         id: preview
-        uses: rhalbersma/cpp-ci/.github/actions/install-msvc-preview@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/install-msvc-preview@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
+
+      # At or above 4.2, the callers' floor; it does nothing where the image carries one.
+      - uses: rhalbersma/cpp-ci/.github/actions/install-cmake@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
 
       - name: Report toolchain versions
         shell: pwsh
@@ -203,10 +206,10 @@ jobs:
 
       # vcpkg at this repository's pin rather than the image's, so every leg resolves the same ports.
       - name: Check out vcpkg at the pinned commit
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
 
       - name: Install the test dependencies
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
         with:
           triplet: ${{ inputs.vcpkg_triplet }}
           features: ${{ inputs.vcpkg_features }}

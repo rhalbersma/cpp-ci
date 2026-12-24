@@ -30,10 +30,12 @@ TABLE = {
         "development": {"label": "17-SVN", "version": "17", "trunk": "true"},
     },
     "clang": {
-        "stable": {"label": "22", "version": "22", "llvm_suffix": "-22", "gcc_version": "15", "gcc_trunk": "false", "cxxflags": ""},
-        "qualification": {"label": "23", "version": "23", "llvm_suffix": "-23", "gcc_version": "16", "gcc_trunk": "false", "cxxflags": ""},
+        "stable": {"label": "22", "version": "22", "llvm_suffix": "-22", "gcc_version": "15", "gcc_trunk": "false",
+                   "cxxflags": "--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15"},
+        "qualification": {"label": "23", "version": "23", "llvm_suffix": "-23", "gcc_version": "16", "gcc_trunk": "false",
+                          "cxxflags": "--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/16"},
         "development": {"label": "24-SVN", "version": "24", "llvm_suffix": "", "gcc_version": "17", "gcc_trunk": "true",
-                        "cxxflags": "--gcc-toolchain=/opt/gcc-latest"},
+                        "cxxflags": "--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/17"},
     },
 }
 
@@ -250,15 +252,19 @@ class Sanitizers(Fixture):
 
 
 class Pairing(Fixture):
-    def test_a_clang_rung_without_cxxflags_names_its_libstdcxx(self):
+    def test_a_clang_rung_is_pinned_to_its_libstdcxx(self):
         step = self.configure("clang-23")
         self.assertIn("-DCMAKE_CXX_FLAGS=--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/16 ", step.argv)
         self.assertEqual(step.env["VCPKG_CLANG_FLAGS"], "--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/16")
 
-    def test_a_clang_rung_with_cxxflags_keeps_them(self):
+    def test_a_clang_rung_on_a_trunk_gcc_is_pinned_to_the_local_snapshot(self):
         step = self.configure("clang-24-svn")
         self.assertIn("-DCMAKE_CXX_FLAGS=--gcc-toolchain=/opt/gcc-latest ", step.argv)
         self.assertEqual(step.env["VCPKG_CLANG_FLAGS"], "--gcc-toolchain=/opt/gcc-latest")
+
+    def test_clang_tidys_header_pass_takes_the_same_pin(self):
+        step = next(step for step in self.leg("clang-tidy-24-svn").steps if "HEADER_FLAGS" in step.env)
+        self.assertEqual(step.env["HEADER_FLAGS"], "--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15")
 
     def test_clang_tidy_pairs_with_the_gcc_tier(self):
         self.assertIn("-DCMAKE_CXX_FLAGS=--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15", self.configure("clang-tidy-24-svn").argv)

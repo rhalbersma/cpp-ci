@@ -99,7 +99,7 @@ jobs:
       legs: ${{ steps.ladder.outputs.matrix }}
     steps:
       - id: ladder
-        uses: rhalbersma/cpp-ci/.github/actions/toolchain@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/toolchain@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
         with:
           mode: matrix
           toolchain: mingw
@@ -125,7 +125,7 @@ jobs:
       # absent between release branches, and that is not this project's fault.
       - name: Install the WinLibs toolchain
         id: winlibs
-        uses: rhalbersma/cpp-ci/.github/actions/install-winlibs@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/install-winlibs@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
         with:
           tag_prefix: ${{ matrix.tag_prefix }}
           snapshot: ${{ matrix.snapshot }}
@@ -137,6 +137,9 @@ jobs:
         env:
           LABEL: ${{ matrix.label }}
         run: echo "VCPKG_CACHE_KEY=vcpkg-mingw-${LABEL}-" >> "$GITHUB_ENV"
+
+      # At or above 4.2, the callers' floor; it does nothing where the image carries one.
+      - uses: rhalbersma/cpp-ci/.github/actions/install-cmake@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
 
       - name: Report toolchain versions
         if: steps.winlibs.outputs.found == 'true'
@@ -158,11 +161,11 @@ jobs:
 
       # vcpkg at this repository's pin rather than the image's, so every leg resolves the same ports.
       - name: Check out vcpkg at the pinned commit
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
 
       - name: Install the test dependencies
         if: steps.winlibs.outputs.found == 'true'
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
         with:
           triplet: ${{ inputs.vcpkg_triplet }}
           features: ${{ inputs.vcpkg_features }}

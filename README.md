@@ -110,9 +110,9 @@ family the resolver knows.
 
 | Family | Platform | Standard library | Stable | Qualification | Development |
 | :----- | :------- | :--------------- | :----- | :------------ | :---------- |
-| `gcc` | Linux, `ubuntu-24.04` | libstdc++ | 15 | 16 | 17-SVN |
+| `gcc` | Linux, `debian:testing` | libstdc++ | 15 | 16 | 17-SVN |
 | `mingw` | Windows, `windows-2022` | libstdc++ | 15 | 16 | — |
-| `clang` | Linux, `ubuntu-24.04` | libstdc++ | 22 (libstdc++ 15) | 23 (libstdc++ 16) | 24-SVN (libstdc++ 17-SVN) |
+| `clang` | Linux, `debian:testing` | libstdc++ | 22 (libstdc++ 15) | 23 (libstdc++ 16) | 24-SVN (libstdc++ 17-SVN) |
 | `clang` | Linux, `ubuntu-24.04` | libc++ | 22 | 23 | 24-SVN |
 | `apple-clang` | macOS | libc++ | Xcode 16.4, `macos-15` | Xcode 26.6, `macos-26` | — |
 | `msvc` | Windows | MSVC STL | 2022, `windows-2022` | 2026, `windows-2025` | 2026-Preview, `windows-2025` |
@@ -138,6 +138,17 @@ to the MSVC rungs moves both. The clang-cl release itself is whichever one the
 selected Visual Studio bundles: a runner-image fact, not something this
 repository pins, and the one number in a caller's matrix that this table cannot
 promise to keep current.
+
+The two libstdc++ rows run in a `debian:testing` container on `ubuntu-24.04`,
+as every job with a GCC in it does but `codeql.yml`: Debian testing packages all
+three GCC rungs, the trunk one as a snapshot, where Ubuntu needs a PPA for the
+first two and a third party's archive for the last. Clang still comes from
+apt.llvm.org, and each rung's `cxxflags` pin it to its own libstdc++, since its
+packages can bring a newer one, which it would otherwise pick. The snapshot is
+built with development checking, so its drivers pass `-fno-checking`.
+
+Callers require CMake 4.2. `install-cmake` puts one on `PATH` wherever the image
+or container has none that new.
 
 The runner images are not uniform across the Windows rows. The `msvc` rungs are
 tied to theirs: Visual Studio 18 ships on `windows-2025` and VS 17 on
@@ -1029,13 +1040,11 @@ Where a local run differs from CI's, and why:
   exclude one another, so a machine holds one, and CI gives each libc++ leg a
   runner of its own. The other rungs' libc++ and sanitizer legs are listed as
   skipped.
-- **An explicit libstdc++ for Clang.** A CI job installs only the GCC it pairs
-  with Clang; a local machine holds every GCC, and Clang picks the newest. A
-  Clang rung whose `cxxflags` are empty gets
-  `--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/<gcc_version>` in the
-  project's flags and in `VCPKG_CLANG_FLAGS`, and the clang-tidy legs get the
-  `gcc_tier`'s. clang-tidy's header pass runs outside the compile database and
-  still sees the newest libstdc++.
+- **Where GCC comes from.** CI's GCC and Clang legs run in a `debian:testing`
+  container, with Debian's own GCC at every rung. A local machine takes a
+  released GCC from the toolchain PPA and the trunk one from the snapshot in
+  `/opt/gcc-latest`, so the trunk rung's dates can differ. Each Clang rung is
+  pinned to its paired libstdc++ in both, clang-tidy's header pass included.
 - **One vcpkg binary cache.** Dependencies install through the CMake
   toolchain's manifest install into each leg's tree, never into the caller's
   checkout, against vcpkg's default binary cache, `VCPKG_DEFAULT_BINARY_CACHE`

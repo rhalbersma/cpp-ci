@@ -25,7 +25,7 @@
       "llvm_suffix": "-22",
       "gcc_version": "15",
       "gcc_trunk": "false",
-      "cxxflags": "",
+      "cxxflags": "--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15",
       "test_suite": "llvmorg-22.1.8"
     },
     "qualification": {
@@ -34,7 +34,7 @@
       "llvm_suffix": "-23",
       "gcc_version": "16",
       "gcc_trunk": "false",
-      "cxxflags": ""
+      "cxxflags": "--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/16"
     },
     "development": {
       "label": "24-SVN",
@@ -42,7 +42,7 @@
       "llvm_suffix": "",
       "gcc_version": "17",
       "gcc_trunk": "true",
-      "cxxflags": "--gcc-toolchain=/opt/gcc-latest",
+      "cxxflags": "--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/17",
       "test_suite": "834f1f315ce1aa5b6614c2fbb46eebbad461ad1c"
     }
   },

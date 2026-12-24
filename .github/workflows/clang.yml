@@ -106,7 +106,7 @@ jobs:
       legs: ${{ steps.ladder.outputs.matrix }}
     steps:
       - id: ladder
-        uses: rhalbersma/cpp-ci/.github/actions/toolchain@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/toolchain@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
         with:
           mode: matrix
           toolchain: clang
@@ -118,12 +118,17 @@ jobs:
     name: ${{ matrix.label }} ${{ matrix.build_type }}
     needs: ladder
     runs-on: ubuntu-24.04
+    # Debian testing packages every GCC rung, trunk included, where the runner's Ubuntu needs a PPA and a snapshot.
+    container: debian:testing
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.ladder.outputs.legs) }}
+    # Named, since a container's steps otherwise run in sh.
+    defaults:
+      run:
+        shell: bash
     env:
       VCPKG_BINARY_SOURCES: "clear;default,readwrite"
-      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-cache
       # Read again by the vcpkg CMake integration, so the compiler selection
       # has to outlive the install step.
       VCPKG_CLANG_VERSION: ${{ matrix.version }}
@@ -133,28 +138,31 @@ jobs:
       VCPKG_CLANG_FLAGS: ${{ matrix.cxxflags }}
 
     steps:
+      # First, as the checkout needs its git. Where there is no container it does nothing.
+      - uses: rhalbersma/cpp-ci/.github/actions/debian-setup@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
 
       # Each Clang paired with a matching libstdc++. Not a compiler here: only
       # the standard library is wanted, so the binaries are left unlinked.
       - name: Install the paired libstdc++
-        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
         with:
           version: ${{ matrix.gcc_version }}
           trunk: ${{ matrix.gcc_trunk }}
           symlink_binaries: "false"
 
       - name: Install Clang
-        uses: rhalbersma/cpp-ci/.github/actions/install-clang@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/install-clang@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
         with:
           version: ${{ matrix.version }}
           llvm_suffix: ${{ matrix.llvm_suffix }}
 
       - name: Locate the overlay triplets
         id: overlay
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-overlay@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-overlay@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
 
       - name: Name the toolchain and its cache
         env:
@@ -165,6 +173,11 @@ jobs:
           echo "TOOLCHAIN_CC=clang-${VERSION}"    >> "$GITHUB_ENV"
           echo "TOOLCHAIN_CXX=clang++-${VERSION}" >> "$GITHUB_ENV"
           echo "VCPKG_CACHE_KEY=vcpkg-clang-${LABEL}-" >> "$GITHUB_ENV"
+          # Not the github.workspace expression, which names the path outside the container.
+          echo "VCPKG_DEFAULT_BINARY_CACHE=$GITHUB_WORKSPACE/vcpkg-cache" >> "$GITHUB_ENV"
+
+      # At or above 4.2, the callers' floor; it does nothing where the image carries one.
+      - uses: rhalbersma/cpp-ci/.github/actions/install-cmake@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
 
       - name: Report toolchain versions
         run: |
@@ -184,10 +197,10 @@ jobs:
 
       # vcpkg at this repository's pin rather than the image's, so every leg resolves the same ports.
       - name: Check out vcpkg at the pinned commit
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
 
       - name: Install the test dependencies
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@df8f328eb7b278ca39ee227003b00dc99b77bc8e
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@672c3f04d7a3bbb22b24adac5c17e12e1f4ed4c4
         with:
           triplet: ${{ inputs.vcpkg_triplet }}
           features: ${{ inputs.vcpkg_features }}
