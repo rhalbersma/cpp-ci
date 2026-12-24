@@ -188,6 +188,13 @@ install_debian() {
                         sudo chmod 755 "/usr/local/bin/${driver}-${VERSION}"
                 done
         fi
+        # The container has no default compiler, which vcpkg's own x64-linux triplet and its host tools ask for by name.
+        if ! command -v c++ > /dev/null; then
+                sudo ln -s "$(command -v "gcc-${VERSION}")" /usr/local/bin/cc
+                sudo ln -s "$(command -v "g++-${VERSION}")" /usr/local/bin/c++
+                sudo ln -s cc /usr/local/bin/gcc
+                sudo ln -s c++ /usr/local/bin/g++
+        fi
 }
 
 if [ "$(. /etc/os-release && echo "$ID")" = debian ]; then

@@ -49,6 +49,10 @@ inputs:
     description: Space-separated optional third-party include directories, added with -isystem when present.
     required: false
     default: ""
+  cxxflags:
+    description: Flags for the headers checked outside the compile database, such as the --gcc-install-dir that picks their libstdc++.
+    required: false
+    default: ""
   test_analyzer:
     description: The static analyzer on the test-source pass, skip, full or a clang-analyzer-ipa inlining mode; empty means full.
     required: false
@@ -72,6 +76,7 @@ runs:
         SELF_SUFFICIENCY_REGEX: ${{ inputs.self_sufficiency_regex }}
         SOURCES_REGEX: ${{ inputs.sources_regex }}
         ADAPTED_DIRS: ${{ inputs.adapted_dirs }}
+        HEADER_FLAGS: ${{ inputs.cxxflags }}
         TEST_ANALYZER: ${{ inputs.test_analyzer }}
         REPORT: ${{ inputs.report }}
       run: bash "$GITHUB_ACTION_PATH/clang-tidy.sh"

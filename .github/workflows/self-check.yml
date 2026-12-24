@@ -173,7 +173,9 @@ jobs:
 
   # The install actions in a bare debian:testing container, as a job with one
   # runs them: each rung's GCC with its 32-bit multilib, each rung's Clang on
-  # that GCC's libstdc++, and a CMake at the callers' floor.
+  # that GCC's libstdc++, a CMake at the callers' floor, and gcovr. Clang's
+  # packages can bring a newer libstdc++ than the rung's, which it would pick
+  # by itself, so the version it compiles against is checked.
   debian:
     name: debian (${{ matrix.rung }})
     runs-on: ubuntu-24.04
@@ -223,6 +225,8 @@ jobs:
           version: ${{ steps.clang.outputs.version }}
           llvm_suffix: ${{ steps.clang.outputs.llvm_suffix }}
 
+      - uses: ./.github/actions/install-gcovr
+
       - name: Build and run a program with each
         env:
           GCC: ${{ steps.gcc.outputs.version }}
@@ -230,16 +234,19 @@ jobs:
         run: |
           set -euo pipefail
           printf 'cmake_minimum_required(VERSION 4.2)\nproject(hello LANGUAGES CXX)\nset(CMAKE_CXX_STANDARD 23)\nadd_executable(hello hello.cpp)\n' > CMakeLists.txt
-          printf '#include <print>\nauto main() -> int { std::println("{}", __VERSION__); }\n' > hello.cpp
+          printf '#include <print>\nauto main() -> int { std::println("{}, libstdc++ {}", __VERSION__, _GLIBCXX_RELEASE); }\n' > hello.cpp
           build() {
             local tree="$1"; shift
             cmake -S . -B "$tree" -G Ninja "$@"
             cmake --build "$tree"
-            "$tree/hello"
+            "$tree/hello" | tee "$tree/version"
+            grep -q "libstdc++ $GCC\$" "$tree/version"
           }
+          build default
           build gcc -DCMAKE_CXX_COMPILER="g++-$GCC"
           build gcc-m32 -DCMAKE_CXX_COMPILER="g++-$GCC" -DCMAKE_CXX_FLAGS=-m32
-          build clang -DCMAKE_CXX_COMPILER="clang++-$CLANG" -DCMAKE_CXX_FLAGS="--gcc-install-dir=$(dirname "$("g++-$GCC" -print-libgcc-file-name)")"
+          build clang -DCMAKE_CXX_COMPILER="clang++-$CLANG" -DCMAKE_CXX_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/$GCC"
+          gcovr --version
 
   # The standard-library test-suite adapter's marker readers and mapping
   # checks, on lines the suites carry. No suite is fetched: what a fetch
