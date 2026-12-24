@@ -106,7 +106,7 @@ jobs:
 
     steps:
       # First, as the checkout needs its git. Where there is no container it does nothing.
-      - uses: rhalbersma/cpp-ci/.github/actions/debian-setup@eb05164829a755371437aecafe054722d9e5fda4
+      - uses: rhalbersma/cpp-ci/.github/actions/debian-setup@69ec501c4f68ad02921dbdf6c6088a7759a3b709
 
       # The whole history, so the merge base is there to check out beside the head.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -114,11 +114,11 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@eb05164829a755371437aecafe054722d9e5fda4
+      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@69ec501c4f68ad02921dbdf6c6088a7759a3b709
 
       - name: Resolve the toolchain on this rung
         id: toolchain
-        uses: rhalbersma/cpp-ci/.github/actions/toolchain@eb05164829a755371437aecafe054722d9e5fda4
+        uses: rhalbersma/cpp-ci/.github/actions/toolchain@69ec501c4f68ad02921dbdf6c6088a7759a3b709
         with:
           toolchain: clang
           tier: ${{ inputs.clang_tier }}
@@ -133,20 +133,20 @@ jobs:
 
       # Not a compiler here: only the standard library Clang pairs with is wanted.
       - name: Install the paired libstdc++
-        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@eb05164829a755371437aecafe054722d9e5fda4
+        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@69ec501c4f68ad02921dbdf6c6088a7759a3b709
         with:
           version: ${{ steps.toolchain.outputs.gcc_version }}
           trunk: ${{ steps.toolchain.outputs.gcc_trunk }}
           symlink_binaries: "false"
 
       - name: Install Clang
-        uses: rhalbersma/cpp-ci/.github/actions/install-clang@eb05164829a755371437aecafe054722d9e5fda4
+        uses: rhalbersma/cpp-ci/.github/actions/install-clang@69ec501c4f68ad02921dbdf6c6088a7759a3b709
         with:
           version: ${{ steps.toolchain.outputs.version }}
           llvm_suffix: ${{ steps.toolchain.outputs.llvm_suffix }}
 
       # At or above 4.2, the callers' floor; it does nothing where the image carries one.
-      - uses: rhalbersma/cpp-ci/.github/actions/install-cmake@eb05164829a755371437aecafe054722d9e5fda4
+      - uses: rhalbersma/cpp-ci/.github/actions/install-cmake@69ec501c4f68ad02921dbdf6c6088a7759a3b709
 
       - name: Name the paths inside the container
         run: |
@@ -166,11 +166,11 @@ jobs:
 
       - name: Check out vcpkg at the pinned commit
         if: hashFiles('vcpkg.json') != ''
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@eb05164829a755371437aecafe054722d9e5fda4
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@69ec501c4f68ad02921dbdf6c6088a7759a3b709
 
       - name: Install the dependencies
         if: hashFiles('vcpkg.json') != ''
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@eb05164829a755371437aecafe054722d9e5fda4
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@69ec501c4f68ad02921dbdf6c6088a7759a3b709
         with:
           triplet: ${{ inputs.vcpkg_triplet }}
           features: ${{ inputs.vcpkg_features }}
@@ -264,7 +264,7 @@ jobs:
           echo "flags=$flags" >> "$GITHUB_OUTPUT"
 
       - name: Measure and compare
-        uses: rhalbersma/cpp-ci/.github/actions/compile-budget@eb05164829a755371437aecafe054722d9e5fda4
+        uses: rhalbersma/cpp-ci/.github/actions/compile-budget@69ec501c4f68ad02921dbdf6c6088a7759a3b709
         with:
           root: ${{ inputs.root }}
           base_root: ${{ steps.base.outputs.root }}
