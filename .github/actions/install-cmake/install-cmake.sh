@@ -103,7 +103,13 @@ from_release() {
         curl -fsSL --retry 8 --retry-all-errors --retry-delay 5 \
                 "https://github.com/Kitware/CMake/releases/download/v${RELEASE}/cmake-${RELEASE}-${asset}" -o "$archive"
         echo "${SHA256[$asset]} *${archive}" | sha256sum --check --quiet -
-        if [ "$extension" = zip ]; then unzip -q -o "$archive" -d "$root"; else tar -xzf "$archive" -C "$root"; fi
+        # Git Bash has no unzip, and its own tar reads no zip; Windows' tar.exe does. By relative names, which need no
+        # conversion between the two path styles.
+        if [ "$system" = windows ]; then
+                (cd "$root" && "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "cmake.${extension}")
+        else
+                tar -xzf "$archive" -C "$root"
+        fi
         rm "$archive"
         chosen="${root}/cmake-${RELEASE}-${system}-${machine}/bin"
 }
