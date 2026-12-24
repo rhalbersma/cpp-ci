@@ -527,7 +527,7 @@ class Renderer:
         return out
 
     def ci_local_sh(self) -> str:
-        out = self.script_header("Runs CI's Linux legs on what setup-toolchain.sh installs, through cpp-ci's tools/ci_local.py at the pinned commit, which reads them from the stubs and the manifest: --quick before a commit, every leg before a push, --list for the legs in run order, --help for the rest. CI_LOCAL_DEPS=vcpkg builds the dependencies through vcpkg, as CI does; the default, system, takes the Boost setup-toolchain.sh installs.")
+        out = self.script_header("Runs CI's Linux legs, in a container built as CI's is or on what setup-toolchain.sh installs, through cpp-ci's tools/ci_local.py at the pinned commit, which reads them from the stubs and the manifest: --quick before a commit, every leg before a push, --list for the legs in run order, --help for the rest. CI_LOCAL_DEPS=vcpkg builds the dependencies through vcpkg, as CI does; the default, system, takes the Boost setup-toolchain.sh installs. CI_LOCAL_TOOLCHAIN=host runs every leg on this machine's compilers, for one without Docker.")
         out += ('cpp_ci="$("${root}/tools/cpp-ci.sh")"\n'
                 'exec python3 -I "${cpp_ci}/tools/ci_local.py" --caller "${root}" --deps "${CI_LOCAL_DEPS:-system}" "$@"\n')
         return out
