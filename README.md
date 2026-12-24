@@ -919,7 +919,7 @@ repository pins, read from where the workflows read them: GCC and Clang at
 every rung of [`toolchains.json`](.github/actions/toolchain/toolchains.json),
 with GCC's development rung as the trunk snapshot; clang-tidy for each Clang;
 clang-format, LLVM's FileCheck and libc++ at the stable rung; the stable GCC's 32-bit multilib;
-CMake from Kitware's apt archive, a current release as the runners carry, Ubuntu's 3.28 being only the callers' floor;
+CMake at or above 4.2, the callers' floor, from Kitware's apt archive on Ubuntu 24.04 and Ubuntu's own from 26.04 on;
 gcovr from `install-gcovr`'s hash-pinned requirements; actionlint at the
 release the actionlint workflow builds; and vcpkg at the commit `vcpkg-setup`
 checks out. A caller runs it from a checkout of this repository at the commit
@@ -1110,8 +1110,10 @@ caller rather than this repository.
 | :----- | :------ |
 | `toolchain` | Resolve rungs to compilers: one rung, or a whole strategy matrix |
 | `apt-retry` | Set the retry key apt actually reads, and drop the image's unused Microsoft source, once per job |
-| `install-gcc` | A GCC release from the toolchain PPA, or from the Launchpad librarian when the PPA's mirror is down; or the trunk snapshot, whose drivers pass `-fno-checking`. The one script CI and a local install share |
-| `install-clang` | A Clang from apt.llvm.org, optionally with libc++, clang-format and clang-tidy. The one script CI and a local install share |
+| `debian-setup` | What a runner image has and a bare `debian:testing` container lacks, for a job's first step |
+| `install-cmake` | A CMake at or above a floor, 4.2 by default: the runner's own when new enough, else apt's, else one Kitware release pinned by SHA-256 |
+| `install-gcc` | A GCC release from the toolchain PPA, or from the Launchpad librarian when the PPA's mirror is down; or the trunk snapshot, whose drivers pass `-fno-checking`. In a Debian testing container, Debian's own package at every rung. The one script CI and a local install share |
+| `install-clang` | A Clang from apt.llvm.org, on Ubuntu or in a Debian testing container, optionally with libc++, clang-format and clang-tidy. The one script CI and a local install share |
 | `install-android-ndk` | One Android NDK release from Google, checked against its published SHA-1, for every API level |
 | `vcpkg-setup` | Check out and bootstrap vcpkg at this repository's pinned commit, in place of the runner image's |
 | `vcpkg-overlay` | Locate the overlay triplets, which live here rather than in each caller |

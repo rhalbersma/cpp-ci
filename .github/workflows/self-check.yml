@@ -130,6 +130,117 @@ jobs:
             ./hello32
           fi
 
+  # install-cmake where the image's own CMake is below the floor, by each
+  # route: apt on Linux, the pinned release on Windows, and that release
+  # forced on Linux, where its turn otherwise comes only with apt.kitware.com
+  # down. macOS carries one above the floor, which must be kept. Later steps
+  # must then find the right one first on PATH.
+  install-cmake:
+    name: install-cmake (${{ matrix.runner }}, ${{ matrix.source }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            source: auto
+          - runner: ubuntu-24.04
+            source: release
+          - runner: windows-2022
+            source: auto
+          - runner: macos-15
+            source: auto
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/install-cmake
+        with:
+          source: ${{ matrix.source }}
+
+      - name: Configure and test a project that requires it
+        run: |
+          set -euo pipefail
+          mkdir hello
+          printf 'cmake_minimum_required(VERSION 4.2)\nproject(hello LANGUAGES NONE)\nenable_testing()\nadd_test(NAME hello COMMAND "${CMAKE_COMMAND}" -E true)\n' > hello/CMakeLists.txt
+          cmake --version
+          cmake -S hello -B hello/build
+          ctest --test-dir hello/build -C Debug --output-on-failure --no-tests=error
+
+  # The install actions in a bare debian:testing container, as a job with one
+  # runs them: each rung's GCC with its 32-bit multilib, each rung's Clang on
+  # that GCC's libstdc++, and a CMake at the callers' floor.
+  debian:
+    name: debian (${{ matrix.rung }})
+    runs-on: ubuntu-24.04
+    container: debian:testing
+    strategy:
+      fail-fast: false
+      matrix:
+        rung: [ stable, qualification, development ]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # A local action exists only after the checkout, which needs git for a
+      # clone and otherwise downloads the tree, enough for what runs here.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/debian-setup
+
+      - uses: ./.github/actions/install-cmake
+
+      - name: Resolve the rung's GCC
+        id: gcc
+        uses: ./.github/actions/toolchain
+        with:
+          toolchain: gcc
+          tier: ${{ matrix.rung }}
+
+      - name: Resolve the rung's Clang
+        id: clang
+        uses: ./.github/actions/toolchain
+        with:
+          toolchain: clang
+          tier: ${{ matrix.rung }}
+
+      - name: Install GCC ${{ steps.gcc.outputs.label }}
+        uses: ./.github/actions/install-gcc
+        with:
+          version: ${{ steps.gcc.outputs.version }}
+          trunk: ${{ steps.gcc.outputs.trunk }}
+          multilib: "true"
+
+      - name: Install Clang ${{ steps.clang.outputs.label }}
+        uses: ./.github/actions/install-clang
+        with:
+          version: ${{ steps.clang.outputs.version }}
+          llvm_suffix: ${{ steps.clang.outputs.llvm_suffix }}
+
+      - name: Build and run a program with each
+        env:
+          GCC: ${{ steps.gcc.outputs.version }}
+          CLANG: ${{ steps.clang.outputs.version }}
+        run: |
+          set -euo pipefail
+          printf 'cmake_minimum_required(VERSION 4.2)\nproject(hello LANGUAGES CXX)\nset(CMAKE_CXX_STANDARD 23)\nadd_executable(hello hello.cpp)\n' > CMakeLists.txt
+          printf '#include <print>\nauto main() -> int { std::println("{}", __VERSION__); }\n' > hello.cpp
+          build() {
+            local tree="$1"; shift
+            cmake -S . -B "$tree" -G Ninja "$@"
+            cmake --build "$tree"
+            "$tree/hello"
+          }
+          build gcc -DCMAKE_CXX_COMPILER="g++-$GCC"
+          build gcc-m32 -DCMAKE_CXX_COMPILER="g++-$GCC" -DCMAKE_CXX_FLAGS=-m32
+          build clang -DCMAKE_CXX_COMPILER="clang++-$CLANG" -DCMAKE_CXX_FLAGS="--gcc-install-dir=$(dirname "$("g++-$GCC" -print-libgcc-file-name)")"
+
   # The standard-library test-suite adapter's marker readers and mapping
   # checks, on lines the suites carry. No suite is fetched: what a fetch
   # returns is the consumers' to classify, on their own legs.
@@ -302,6 +413,9 @@ jobs:
           "clang++-$stable" -std=c++23 -stdlib=libc++ hello.cpp -o hello && ./hello
           "clang-format-$stable" --version
           "$HOME/.local/bin/gcovr" --version | head -1
+          # The image's own CMake, in /usr/local/bin, is below the floor.
+          printf 'cmake_minimum_required(VERSION 4.2)\nproject(floor LANGUAGES NONE)\n' > CMakeLists.txt
+          cmake -S . -B floor
           if [ "$MODE" != stable ]; then
             "g++-$(jq -r '.gcc.stable.version' "$table")" -m32 -std=c++23 hello.cpp -o hello && ./hello
             "$HOME/.local/bin/actionlint" --version
@@ -511,7 +625,7 @@ jobs:
     # nothing about what it gates. This is a display name chosen to match
     # them, not a reusable-workflow path.
     name: self-check / all
-    needs: [ actionlint, codeql, install-gcc, setup-toolchain, std-test-suite, layering, audit, ci-local, sanitizer-legs, gcovr, coverage, config-drift, compile-budget, compile-budget-workflow, compile-budget-dependencies ]
+    needs: [ actionlint, codeql, install-gcc, install-cmake, debian, setup-toolchain, std-test-suite, layering, audit, ci-local, sanitizer-legs, gcovr, coverage, config-drift, compile-budget, compile-budget-workflow, compile-budget-dependencies ]
     # Not always(): that runs on cancellation too, so a push superseding an
     # in-flight run leaves this red on the head it just replaced. !cancelled()
     # still runs when a leg fails, which is the whole job.
@@ -523,6 +637,8 @@ jobs:
           ACTIONLINT: ${{ needs.actionlint.result }}
           CODEQL: ${{ needs.codeql.result }}
           INSTALL_GCC: ${{ needs.install-gcc.result }}
+          INSTALL_CMAKE: ${{ needs.install-cmake.result }}
+          DEBIAN: ${{ needs.debian.result }}
           SETUP_TOOLCHAIN: ${{ needs.setup-toolchain.result }}
           STD_TEST_SUITE: ${{ needs.std-test-suite.result }}
           LAYERING: ${{ needs.layering.result }}
@@ -540,6 +656,8 @@ jobs:
           echo "actionlint: $ACTIONLINT"
           echo "codeql:     $CODEQL"
           echo "install-gcc: $INSTALL_GCC"
+          echo "install-cmake: $INSTALL_CMAKE"
+          echo "debian: $DEBIAN"
           echo "setup-toolchain: $SETUP_TOOLCHAIN"
           echo "std-test-suite: $STD_TEST_SUITE"
           echo "layering: $LAYERING"
@@ -557,6 +675,8 @@ jobs:
           test "$ACTIONLINT" = success
           test "$CODEQL" = success
           test "$INSTALL_GCC" = success
+          test "$INSTALL_CMAKE" = success
+          test "$DEBIAN" = success
           test "$SETUP_TOOLCHAIN" = success
           test "$STD_TEST_SUITE" = success
           test "$LAYERING" = success

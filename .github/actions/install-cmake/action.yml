@@ -1,0 +1,36 @@
+#          Copyright Rein Halbersma 2026.
+# Distributed under the Boost Software License, Version 1.0.
+#    (See accompanying file LICENSE_1_0.txt or copy at
+#          http://www.boost.org/LICENSE_1_0.txt)
+
+name: Install CMake
+description: >
+  Put a CMake at or above a floor on PATH. The ubuntu-24.04 and windows-2022
+  images carry 3.31, below the callers' floor, where the macOS and newer
+  Windows images are above it already, and there this does nothing. On Linux
+  it takes the distribution's own CMake where that is new enough, else the
+  newest from Kitware's apt archive; on Windows, and on Linux when that
+  archive is down, one Kitware release checked against its SHA-256. Run it
+  before the first step that calls cmake or vcpkg.
+
+inputs:
+  minimum:
+    description: The lowest acceptable version.
+    required: false
+    default: "4.2"
+  source:
+    description: >
+      Where an install comes from. "auto" keeps a CMake already new enough and
+      tries apt before the pinned release. "release" goes to the pinned
+      release directly, which is how this repository's self-check exercises it.
+    required: false
+    default: auto
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        MINIMUM: ${{ inputs.minimum }}
+        SOURCE: ${{ inputs.source }}
+      run: bash "$GITHUB_ACTION_PATH/install-cmake.sh"

@@ -9,6 +9,7 @@ description: >
   one and from Jonathan Wakely's trunk snapshot for a development one. Serves
   both the GCC legs and the Clang legs, which need a matching libstdc++. A
   release the PPA's mirror refuses comes from the Launchpad librarian instead.
+  In a Debian testing container each of them is the distribution's own package.
 
 inputs:
   version:
