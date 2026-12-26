@@ -258,7 +258,7 @@ jobs:
 
       # One test per CPU, for the reason s390x.yml gives.
       - name: Test
-        run: ctest --test-dir build --output-on-failure --parallel "$(nproc)"
+        run: ctest --test-dir build --output-on-failure --parallel
 
   # One check name that does not move, as in gcc.yml.
   all:

@@ -267,7 +267,7 @@ jobs:
       # One test per CPU: each runs in an emulator process of its own, which
       # is CPU-bound and small, so a serial run would leave the rest idle.
       - name: Test
-        run: ctest --test-dir build --output-on-failure --parallel "$(nproc)"
+        run: ctest --test-dir build --output-on-failure --parallel
 
   # One check name that does not move, as in gcc.yml.
   all:

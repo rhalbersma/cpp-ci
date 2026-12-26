@@ -288,7 +288,7 @@ jobs:
           $dlls = Join-Path $env:GITHUB_WORKSPACE "build\vcpkg_installed\${env:TRIPLET}\$bin"
           if (-not (Test-Path $dlls)) { throw "No vcpkg bin directory at $dlls" }
           $env:PATH = "$dlls;$env:PATH"
-          ctest --test-dir build --output-on-failure
+          ctest --test-dir build --output-on-failure --parallel
 
   # One check name that does not move, for branch protection to require.
   #

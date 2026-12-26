@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+           Copyright Rein Halbersma 2026.
+  Distributed under the Boost Software License, Version 1.0.
+     (See accompanying file LICENSE_1_0.txt or copy at
+           http://www.boost.org/LICENSE_1_0.txt)
+
+  Puts ccache in front of cl.exe and clang-cl.exe in every project the Visual Studio generator writes. MSBuild imports
+  it from the environment variable ForceImportBeforeCppTargets, after the toolset has set its own values.
+-->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- Not CMake's own probes of the compiler, some of which build in a folder with a new name every time. -->
+  <PropertyGroup>
+    <UseCcache Condition="'$(CcacheMsbuildDir)' != '' and !$(MSBuildProjectDirectory.Contains('CMakeFiles'))">true</UseCcache>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(UseCcache)' == 'true'">
+    <CLToolPath>$(CcacheMsbuildDir)</CLToolPath>
+    <!-- One source file to a compiler call, as ccache keeps nothing of a call with several. -->
+    <UseMultiToolTask>true</UseMultiToolTask>
+    <TrackFileAccess>false</TrackFileAccess>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(UseCcache)' == 'true'">
+    <ClCompile>
+      <!-- Debug information in the object file, since a program database is shared by every compile that writes to it. -->
+      <DebugInformationFormat Condition="'%(ClCompile.DebugInformationFormat)' != ''">OldStyle</DebugInformationFormat>
+    </ClCompile>
+  </ItemDefinitionGroup>
+</Project>
