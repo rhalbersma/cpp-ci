@@ -309,19 +309,29 @@ jobs:
             "-DCMAKE_CXX_SCAN_FOR_MODULES=${env:SCAN_FOR_MODULES}" `
             @extra
 
+      - name: Leave out what already passed
+        uses: rhalbersma/cpp-ci/.github/actions/pass-list@89a45796f12fa4cc6e8cf1a58f5bbe2c4c19b428
+        with:
+          phase: select
+          leg: ${{ inputs.cache_prefix }}-${{ inputs.arch }}-${{ matrix.label }}-${{ matrix.build_type }}
+          flags: ${{ inputs.toolset }} ${{ inputs.cmake_args }}
+          config: ${{ matrix.build_type }}
+
       # MSBuild builds one project at a time unless told otherwise, and each
       # test is a project of its own. One compile per CPU.
       - name: Build
         shell: pwsh
-        env:
-          BUILD_TYPE: ${{ matrix.build_type }}
-        run: cmake --build build --config "${env:BUILD_TYPE}" -v --parallel $env:NUMBER_OF_PROCESSORS
+        run: '& "${env:PASS_LIST}.cmd" build build -v --parallel $env:NUMBER_OF_PROCESSORS'
 
       - name: Test
         shell: pwsh
-        env:
-          BUILD_TYPE: ${{ matrix.build_type }}
-        run: ctest --test-dir build -C "${env:BUILD_TYPE}" --output-on-failure --parallel
+        run: '& "${env:PASS_LIST}.cmd" test build --output-on-failure --parallel'
+
+      - name: Record what passed
+        if: always()
+        uses: rhalbersma/cpp-ci/.github/actions/pass-list@89a45796f12fa4cc6e8cf1a58f5bbe2c4c19b428
+        with:
+          phase: record
 
   # One check name that does not move, for branch protection to require.
   #

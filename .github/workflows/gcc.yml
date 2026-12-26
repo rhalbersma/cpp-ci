@@ -277,6 +277,13 @@ jobs:
             ${DEBUG_FLAGS:+"-DCMAKE_CXX_FLAGS_DEBUG=$DEBUG_FLAGS"} \
             "${extra[@]}"
 
+      - name: Leave out what already passed
+        uses: rhalbersma/cpp-ci/.github/actions/pass-list@89a45796f12fa4cc6e8cf1a58f5bbe2c4c19b428
+        with:
+          phase: select
+          leg: gcc-${{ inputs.arch }}-${{ matrix.label }}-${{ matrix.build_type }}
+          flags: ${{ inputs.cxx_flags }} ${{ inputs.cmake_args }}
+
       # Sized by memory, not by CPUs, as the sanitizer build is. One xstd-bits
       # test peaks at 5.1 GiB with libc++ and 3.0 GiB with libstdc++, and
       # Ninja's default of CPUs + 2 jobs on a 16 GB runner lets three such
@@ -298,10 +305,16 @@ jobs:
             jobs=$cpus
           fi
           echo "::notice::Building with $jobs jobs: $available_mib MiB available at $BUILD_MEMORY_MIB MiB each, $cpus CPUs"
-          cmake --build build -v --parallel "$jobs"
+          "$PASS_LIST" build build -v --parallel "$jobs"
 
       - name: Test
-        run: ctest --test-dir build --output-on-failure --parallel
+        run: '"$PASS_LIST" test build --output-on-failure --parallel'
+
+      - name: Record what passed
+        if: always()
+        uses: rhalbersma/cpp-ci/.github/actions/pass-list@89a45796f12fa4cc6e8cf1a58f5bbe2c4c19b428
+        with:
+          phase: record
 
   # One check name that does not move, for branch protection to require.
   #

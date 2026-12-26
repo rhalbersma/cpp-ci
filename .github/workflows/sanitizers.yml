@@ -424,6 +424,14 @@ jobs:
             ${DEBUG_FLAGS:+"-DCMAKE_CXX_FLAGS_DEBUG=$DEBUG_FLAGS"} \
             "${extra[@]}"
 
+      - name: Leave out what already passed
+        uses: rhalbersma/cpp-ci/.github/actions/pass-list@89a45796f12fa4cc6e8cf1a58f5bbe2c4c19b428
+        with:
+          phase: select
+          leg: sanitizers-${{ matrix.id }}-${{ matrix.compiler }}-${{ matrix.label }}
+          flags: ${{ inputs.cxx_flags }} ${{ inputs.cmake_args }}
+          settings: ${{ matrix.options }}
+
       # Sized by memory, not by CPUs. The heaviest units of a template-heavy
       # suite peak at several GiB -- one xstd-bits test at 5.2 GiB under ASan
       # with libc++, against 3.0 GiB with libstdc++, and 5.1 GiB with libc++
@@ -447,7 +455,7 @@ jobs:
             jobs=$cpus
           fi
           echo "::notice::Building with $jobs jobs: $available_mib MiB available at $BUILD_MEMORY_MIB MiB each, $cpus CPUs"
-          cmake --build build -v --parallel "$jobs"
+          "$PASS_LIST" build build -v --parallel "$jobs"
 
       # read -ra: matrix.options is a list of NAME=VALUE settings for env,
       # so it has to word-split -- but unquoted it would glob as well.
@@ -458,7 +466,13 @@ jobs:
         run: |
           set -euo pipefail
           read -ra options <<< "$OPTIONS"
-          env "${options[@]}" ctest --test-dir build --output-on-failure --parallel
+          env "${options[@]}" "$PASS_LIST" test build --output-on-failure --parallel
+
+      - name: Record what passed
+        if: always()
+        uses: rhalbersma/cpp-ci/.github/actions/pass-list@89a45796f12fa4cc6e8cf1a58f5bbe2c4c19b428
+        with:
+          phase: record
 
   # One check name that does not move, for branch protection to require.
   #
