@@ -355,7 +355,7 @@ jobs:
             echo "Analyzing ${#targets[@]} targets matching $TARGETS"
             target_args=(--target "${targets[@]}")
           fi
-          cmake --build build --config "$BUILD_TYPE" "${target_args[@]}" -v 2>&1 \
+          cmake --build build --config "$BUILD_TYPE" "${target_args[@]}" -v --parallel "$NUMBER_OF_PROCESSORS" 2>&1 \
             | tee msvc-analyze-report.txt
 
       - name: Publish the analysis summary

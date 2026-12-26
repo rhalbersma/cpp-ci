@@ -309,17 +309,19 @@ jobs:
             "-DCMAKE_CXX_SCAN_FOR_MODULES=${env:SCAN_FOR_MODULES}" `
             @extra
 
+      # MSBuild builds one project at a time unless told otherwise, and each
+      # test is a project of its own. One compile per CPU.
       - name: Build
         shell: pwsh
         env:
           BUILD_TYPE: ${{ matrix.build_type }}
-        run: cmake --build build --config "${env:BUILD_TYPE}" -v
+        run: cmake --build build --config "${env:BUILD_TYPE}" -v --parallel $env:NUMBER_OF_PROCESSORS
 
       - name: Test
         shell: pwsh
         env:
           BUILD_TYPE: ${{ matrix.build_type }}
-        run: ctest --test-dir build -C "${env:BUILD_TYPE}" --output-on-failure
+        run: ctest --test-dir build -C "${env:BUILD_TYPE}" --output-on-failure --parallel
 
   # One check name that does not move, for branch protection to require.
   #

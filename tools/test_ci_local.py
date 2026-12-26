@@ -333,7 +333,7 @@ class CommandLines(Fixture):
             "-DCMAKE_CXX_SCAN_FOR_MODULES=OFF", "-DCMAKE_CXX_FLAGS_DEBUG=-g1",
         ])
         self.assertEqual(leg.steps[1].argv, ["cmake", "--build", str(build), "-v", "--parallel", "4"])
-        self.assertEqual(leg.steps[2].argv, ["ctest", "--test-dir", str(build), "--output-on-failure"])
+        self.assertEqual(leg.steps[2].argv, ["ctest", "--test-dir", str(build), "--output-on-failure", "--parallel"])
 
     def test_a_clang_leg(self):
         build = self.out / "clang-bmi2-22"

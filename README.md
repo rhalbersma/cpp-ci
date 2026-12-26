@@ -1146,6 +1146,7 @@ caller rather than this repository.
 | `vcpkg-setup` | Check out and bootstrap vcpkg at this repository's pinned commit, in place of the runner image's |
 | `vcpkg-overlay` | Locate the overlay triplets, which live here rather than in each caller |
 | `vcpkg-install` | `vcpkg install`, retried around a download vcpkg will not retry |
+| `compiler-cache` | ccache in front of the compiler, its cache kept between runs: phase `restore` before Configure and phase `save` after Build, on every platform and generator. A run on the default branch starts empty and refreshes it |
 | `clang-tidy` | clang-tidy's passes over a configured build, the one script CI and a local run share |
 | `gcovr` | The coverage gate's gcovr run and its exclusions, the one script CI and a local run share |
 | `sanitizer-legs` | The sanitizer ladder's legs, crossed with the compiler rungs each runs on, the one table CI and a local run share |
