@@ -207,13 +207,6 @@ jobs:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
           key: ${{ env.VCPKG_CACHE_KEY }}${{ hashFiles('vcpkg-cache/**') }}
 
-      - name: Restore the compiler cache
-        uses: rhalbersma/cpp-ci/.github/actions/compiler-cache@69ec501c4f68ad02921dbdf6c6088a7759a3b709
-        with:
-          phase: restore
-          leg: coverage
-          flags: ${{ inputs.cmake_args }}
-
       - name: Configure
         shell: bash
         env:
@@ -256,15 +249,7 @@ jobs:
             "${extra[@]}"
 
       - name: Build
-        id: build
         run: cmake --build build -v
-
-      - name: Keep the compiler cache
-        if: always()
-        uses: rhalbersma/cpp-ci/.github/actions/compiler-cache@69ec501c4f68ad02921dbdf6c6088a7759a3b709
-        with:
-          phase: save
-          built: ${{ steps.build.outcome }}
 
       - name: Test
         run: ctest --test-dir build --output-on-failure --parallel

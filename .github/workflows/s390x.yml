@@ -209,13 +209,6 @@ jobs:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
           key: ${{ env.VCPKG_CACHE_KEY }}${{ hashFiles('vcpkg-cache/**') }}
 
-      - name: Restore the compiler cache
-        uses: rhalbersma/cpp-ci/.github/actions/compiler-cache@69ec501c4f68ad02921dbdf6c6088a7759a3b709
-        with:
-          phase: restore
-          leg: s390x-${{ matrix.build_type }}
-          flags: ${{ inputs.cxx_flags }} ${{ inputs.cmake_args }}
-
       # The chainloaded toolchain names the cross GCC and sets
       # CMAKE_CROSSCOMPILING_EMULATOR, so ctest runs every test under
       # qemu-s390x with no binfmt registration. The dependencies arrive as
@@ -254,7 +247,6 @@ jobs:
 
       # Sized by memory, not by CPUs, as in gcc.yml.
       - name: Build
-        id: build
         env:
           BUILD_MEMORY_MIB: ${{ inputs.build_memory_mib }}
         shell: bash
@@ -271,13 +263,6 @@ jobs:
           fi
           echo "::notice::Building with $jobs jobs: $available_mib MiB available at $BUILD_MEMORY_MIB MiB each, $cpus CPUs"
           cmake --build build -v --parallel "$jobs"
-
-      - name: Keep the compiler cache
-        if: always()
-        uses: rhalbersma/cpp-ci/.github/actions/compiler-cache@69ec501c4f68ad02921dbdf6c6088a7759a3b709
-        with:
-          phase: save
-          built: ${{ steps.build.outcome }}
 
       # One test per CPU: each runs in an emulator process of its own, which
       # is CPU-bound and small, so a serial run would leave the rest idle.

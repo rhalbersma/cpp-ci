@@ -377,13 +377,6 @@ jobs:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
           key: ${{ env.VCPKG_CACHE_KEY }}${{ hashFiles('vcpkg-cache/**') }}
 
-      - name: Restore the compiler cache
-        uses: rhalbersma/cpp-ci/.github/actions/compiler-cache@69ec501c4f68ad02921dbdf6c6088a7759a3b709
-        with:
-          phase: restore
-          leg: sanitizers-${{ matrix.id }}-${{ matrix.compiler }}-${{ matrix.label }}
-          flags: ${{ inputs.cxx_flags }} ${{ inputs.cmake_args }}
-
       # The sanitizer flags go to the link as well as the compile: each one
       # needs its runtime pulled in. The caller's cxx_flags follow the
       # sanitizer's own, so a repository can override what it chose.
@@ -439,7 +432,6 @@ jobs:
       # answering: it was reported lost mid-Build, or killed with SIGTERM,
       # rather than any compiler failing.
       - name: Build
-        id: build
         env:
           BUILD_MEMORY_MIB: ${{ inputs.build_memory_mib }}
         shell: bash
@@ -456,13 +448,6 @@ jobs:
           fi
           echo "::notice::Building with $jobs jobs: $available_mib MiB available at $BUILD_MEMORY_MIB MiB each, $cpus CPUs"
           cmake --build build -v --parallel "$jobs"
-
-      - name: Keep the compiler cache
-        if: always()
-        uses: rhalbersma/cpp-ci/.github/actions/compiler-cache@69ec501c4f68ad02921dbdf6c6088a7759a3b709
-        with:
-          phase: save
-          built: ${{ steps.build.outcome }}
 
       # read -ra: matrix.options is a list of NAME=VALUE settings for env,
       # so it has to word-split -- but unquoted it would glob as well.

@@ -224,13 +224,6 @@ jobs:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
           key: ${{ env.VCPKG_CACHE_KEY }}${{ hashFiles('vcpkg-cache/**') }}
 
-      - name: Restore the compiler cache
-        uses: rhalbersma/cpp-ci/.github/actions/compiler-cache@69ec501c4f68ad02921dbdf6c6088a7759a3b709
-        with:
-          phase: restore
-          leg: msvc-analyze-${{ matrix.label }}
-          flags: ${{ inputs.analyze_args }} ${{ inputs.cmake_args }}
-
       # Every expression reaches the shell through env rather than being
       # substituted into the script, so a value carrying a quote or a
       # semicolon is an argument and not a command. read -ra for cmake_args
@@ -345,7 +338,6 @@ jobs:
       # for the -o pipefail, without which tee's status wins and a failing
       # build reports success.
       - name: Analyze
-        id: build
         shell: bash
         env:
           BUILD_TYPE: ${{ inputs.build_type }}
@@ -365,13 +357,6 @@ jobs:
           fi
           cmake --build build --config "$BUILD_TYPE" "${target_args[@]}" -v --parallel "$NUMBER_OF_PROCESSORS" 2>&1 \
             | tee msvc-analyze-report.txt
-
-      - name: Keep the compiler cache
-        if: always()
-        uses: rhalbersma/cpp-ci/.github/actions/compiler-cache@69ec501c4f68ad02921dbdf6c6088a7759a3b709
-        with:
-          phase: save
-          built: ${{ steps.build.outcome }}
 
       - name: Publish the analysis summary
         if: always()
