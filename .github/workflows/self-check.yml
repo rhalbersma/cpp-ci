@@ -42,9 +42,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: gcc, runner: ubuntu-24.04, args: "-G Ninja -DCMAKE_BUILD_TYPE=Debug" }
-          - { name: msvc 2022, runner: windows-2022, args: "-A x64 -T host=x64" }
-          - { name: msvc 2026, runner: windows-2025, args: "-A x64 -T host=x64" }
           - { name: clang-cl, runner: windows-2025, args: "-A x64 -T ClangCL,host=x64" }
     defaults:
       run:

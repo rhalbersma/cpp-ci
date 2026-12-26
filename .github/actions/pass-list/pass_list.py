@@ -237,7 +237,7 @@ def run_test(build, arguments):
 def msbuild_reads(build, target):
     """The files a target's compiles read, from the logs MSBuild tracks its own rebuilds by."""
     directory = build.dir / target["paths"]["build"]
-    logs = list(directory.glob(f"{target['name']}.dir/{build.config}/*.tlog/CL.read.*.tlog"))
+    logs = list(directory.glob(f"{target['name']}.dir/{build.config}/*.tlog/*cl.read.*.tlog"))
     sources, files = set(), set()
     for log in logs:
         for line in log.read_text(encoding="utf-16").splitlines():
