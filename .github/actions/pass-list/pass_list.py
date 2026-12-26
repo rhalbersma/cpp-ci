@@ -8,6 +8,8 @@
 
 A program's hash covers its sources, every file its compiles read, the compiler, the compile and link flags, the
 libraries it links and loads, and its tests' commands and properties. What cannot be traced so is never skipped.
+
+PASS_LIST_CONFIG names the configuration under a generator that holds several, as Visual Studio does.
 """
 
 import collections
@@ -24,6 +26,7 @@ import xml.etree.ElementTree as ET
 
 FORMAT = "1"
 HEADERS = {".h", ".hh", ".hpp", ".hxx", ".ipp", ".inc", ".tcc", ""}
+WINDOWS = os.name == "nt"
 KEPT = 4  # manifests per program, so that going back to an earlier state is a hit too
 
 
@@ -42,6 +45,9 @@ def output(*command, cwd=None):
 
 @functools.cache
 def compiler_identity(path):
+    if pathlib.PurePath(path).name.lower() == "cl.exe":
+        # cl.exe only drives the front end and the code generator beside it.
+        return [digest(f) for f in sorted(pathlib.Path(path).parent.glob("*.dll"))] + [digest(path)]
     identity = [output(path, "--version"), digest(os.path.realpath(path))]
     if "gcc" in identity[0].lower() or "Free Software" in identity[0]:
         identity.append(digest(os.path.realpath(output(path, "-print-prog-name=cc1plus").strip())))
@@ -62,6 +68,7 @@ class Build:
     def __init__(self, directory):
         self.dir = pathlib.Path(directory).resolve()
         self.api = self.dir / ".cmake/api/v1"
+        self.config = os.environ.get("PASS_LIST_CONFIG", "")
 
     def configure(self):
         query = self.api / "query"
@@ -78,7 +85,7 @@ class Build:
         model = read("codemodel")
         self.source = pathlib.Path(model["paths"]["source"])
         self.compilers = {t["language"]: t["compiler"]["path"] for t in read("toolchains")["toolchains"] if "path" in t["compiler"]}
-        configuration = model["configurations"][0]
+        configuration = next((c for c in model["configurations"] if c["name"] == self.config), model["configurations"][0])
         self.targets = {}
         for entry in configuration["targets"]:
             target = json.loads((reply / entry["jsonFile"]).read_text())
@@ -94,17 +101,28 @@ class Build:
             for program in missing:
                 program.parent.mkdir(parents=True, exist_ok=True)
                 program.touch(mode=0o755)
-            return json.loads(output("ctest", "--test-dir", str(self.dir), "--show-only=json-v1"))["tests"]
+            return json.loads(output(*self.ctest, "--show-only=json-v1"))["tests"]
         finally:
             for program in missing:
                 program.unlink(missing_ok=True)
 
+    @property
+    def ctest(self):
+        return ["ctest", "--test-dir", str(self.dir), *(["-C", self.config] if self.config else [])]
+
+    @property
+    def cmake_build(self):
+        return ["cmake", "--build", str(self.dir), *(["--config", self.config] if self.config else [])]
+
     def portable(self, path):
         """Free of where this checkout sits, as a runner's and a container's differ."""
-        return str(path).replace(str(self.dir), "<build>").replace(str(self.source), "<source>")
+        path = re.sub(r"\\+", "/", str(path)) if WINDOWS else str(path)
+        for place, name in ((self.dir, "<build>"), (self.source, "<source>")):
+            path = re.sub(re.escape(place.as_posix()), name, path, flags=re.I if WINDOWS else 0)
+        return path
 
     def local(self, path):
-        return path.replace("<build>", str(self.dir)).replace("<source>", str(self.source))
+        return path.replace("<build>", self.dir.as_posix()).replace("<source>", self.source.as_posix())
 
     def closure(self, target):
         """The target and every library of the project it depends on, or nothing where one runs a custom command."""
@@ -176,8 +194,9 @@ def select(build, store_path):
     build.load()
     store = load_store(store_path)
     skipped, kept_programs = [], []
-    skip_tests = []
+    skip_tests, reached = [], set()
     for target, closure, _, tests in build.programs():
+        reached.update(t["name"] for t in closure)
         recipe = build.recipe(closure, tests)
         for entry in store["programs"].get(target["name"], []):
             if build.hash(recipe, [store["files"][i] for i in entry["files"]]) == entry["hash"]:
@@ -186,10 +205,10 @@ def select(build, store_path):
                 break
         else:
             kept_programs.append(target["name"])
-    # A target that is not a traced program is built whenever anything is, by the name CMake gives it.
+    # A library comes with the programs left that link it; one that no traced program links is always built.
     traced = set(skipped) | set(kept_programs)
     others = [t["name"] for t in build.targets.values()
-              if t["type"] != "UTILITY" and t["name"] not in traced and not t.get("isGeneratorProvided")]
+              if t["type"] != "UTILITY" and t["name"] not in reached and not t.get("isGeneratorProvided")]
     dropped = set(skip_tests)
     plan = {"skipped": skipped, "targets": sorted(kept_programs + others), "skip_tests": sorted(dropped),
             "tests": [t["name"] for t in build.tests if t["name"] not in dropped]}
@@ -201,21 +220,48 @@ def select(build, store_path):
 def run_build(build, arguments):
     plan = json.loads((build.dir / "pass-list.json").read_text())
     if not plan["skipped"]:
-        return subprocess.run(["cmake", "--build", str(build.dir), *arguments]).returncode
+        return subprocess.run([*build.cmake_build, *arguments]).returncode
     if not plan["targets"]:
         return 0
-    return subprocess.run(["cmake", "--build", str(build.dir), *arguments, "--target", *plan["targets"]]).returncode
+    return subprocess.run([*build.cmake_build, *arguments, "--target", *plan["targets"]]).returncode
 
 
 def run_test(build, arguments):
     plan = json.loads((build.dir / "pass-list.json").read_text())
     if not plan["tests"]:
         return 0
-    return subprocess.run(["ctest", "--test-dir", str(build.dir), "--output-junit", "pass-list-results.xml",
+    return subprocess.run([*build.ctest, "--output-junit", "pass-list-results.xml",
                            "--tests-from-file", str(build.dir / "pass-list-tests.txt"), *arguments]).returncode
 
 
-def compiled_from(build):
+def msbuild_reads(build, target):
+    """The files a target's compiles read, from the logs MSBuild tracks its own rebuilds by."""
+    directory = build.dir / target["paths"]["build"]
+    logs = list(directory.glob(f"{target['name']}.dir/{build.config}/*.tlog/CL.read.*.tlog"))
+    sources, files = set(), set()
+    for log in logs:
+        for line in log.read_text(encoding="utf-16").splitlines():
+            if line.startswith("^"):
+                sources.update(line[1:].split("|"))
+            else:
+                files.add(line.lower())
+    files |= {s.lower() for s in sources}
+    # Not what the tools keep for themselves, which differs from run to run.
+    return sources, {f for f in files if pathlib.PurePath(f).suffix not in {".pdb", ".obj", ".tlog", ".rsp"} and os.path.isfile(f)}
+
+
+def reads(build, closure):
+    """Every file the compiles of these targets read, or nothing where one of them left no trace."""
+    expected = sum(len(g["sourceIndexes"]) for t in closure for g in t.get("compileGroups", []))
+    if (build.dir / "build.ninja").exists():
+        objects = {o: f for o, f in ninja_reads(build).items() if any(f"CMakeFiles/{t['name']}.dir/" in o for t in closure)}
+        return set().union(*objects.values()) if len(objects) >= expected else None
+    traces = [msbuild_reads(build, t) for t in closure if t.get("compileGroups")]
+    return set().union(*(f for _, f in traces)) if sum(len(s) for s, _ in traces) >= expected else None
+
+
+@functools.cache
+def ninja_reads(build):
     """The files each object's compile read, from Ninja's own log."""
     read, current = {}, None
     for line in output("ninja", "-t", "deps", cwd=build.dir).splitlines():
@@ -254,7 +300,6 @@ def record(build, store_path):
     junit = build.dir / "pass-list-results.xml"
     if junit.exists():
         results = {c.get("name"): c.get("status") == "run" for c in ET.parse(junit).getroot().iter("testcase")}
-    read = compiled_from(build)
     built_libraries = {os.path.normpath(build.dir / a["path"]) for t in build.targets.values() for a in t.get("artifacts", [])}
     programs = {n: [e | {"files": [old["files"][i] for i in e["files"]]} for e in entries] for n, entries in old["programs"].items()}
     skipped, added = set(json.loads((build.dir / "pass-list.json").read_text())["skipped"]), 0
@@ -264,11 +309,9 @@ def record(build, store_path):
         current.add(name)
         if name in skipped or not os.path.exists(artifact) or not all(results.get(t["name"]) for t in tests):
             continue
-        objects = {o: f for o, f in read.items() if any(f"CMakeFiles/{t['name']}.dir/" in o for t in closure)}
-        expected = sum(len(g["sourceIndexes"]) for t in closure for g in t.get("compileGroups", []))
-        if len(objects) < expected:
+        if (files := reads(build, closure)) is None:
             continue
-        files = set().union(*objects.values(), loaded_by(artifact), linked_files(build, closure)) - built_libraries
+        files = files.union(loaded_by(artifact), linked_files(build, closure)) - built_libraries
         files = sorted(build.portable(f) for f in files)
         entry = {"hash": build.hash(build.recipe(closure, tests), files), "files": files}
         programs[name] = [entry, *(e for e in programs.get(name, []) if e["files"] != files or e["hash"] != entry["hash"])][:KEPT]
