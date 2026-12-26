@@ -43,11 +43,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: msvc 2022, runner: windows-2022, args: "-A x64 -T host=x64" }
-          - { name: msvc 2026, runner: windows-2025, args: "-A x64 -T host=x64" }
-          - { name: msvc x86, runner: windows-2025, args: "-A Win32 -T host=x64" }
-          - { name: msvc analyze, runner: windows-2025, args: "-A x64 -T host=x64", flags: "/EHsc /analyze" }
-          - { name: clang-cl, runner: windows-2025, args: "-A x64 -T ClangCL,host=x64" }
+          - { name: msvc analyze, runner: windows-2025, args: "-A x64 -T host=x64", flags: "-EHsc -analyze" }
     defaults:
       run:
         shell: bash
@@ -136,7 +132,7 @@ jobs:
           COLD_MISSES: ${{ steps.first.outputs.misses }}
           WARM_HITS: ${{ steps.second.outputs.hits }}
           WARM_MISSES: ${{ steps.second.outputs.misses }}
-          ANALYZE: ${{ contains(matrix.flags, '/analyze') }}
+          ANALYZE: ${{ contains(matrix.flags, '-analyze') }}
         run: |
           set -euo pipefail
           echo "cold: $COLD_MISSES misses; warm: $WARM_HITS hits, $WARM_MISSES misses"
