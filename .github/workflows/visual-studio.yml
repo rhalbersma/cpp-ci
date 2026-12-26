@@ -109,7 +109,7 @@ jobs:
       legs: ${{ steps.ladder.outputs.matrix }}
     steps:
       - id: ladder
-        uses: rhalbersma/cpp-ci/.github/actions/toolchain@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+        uses: rhalbersma/cpp-ci/.github/actions/toolchain@444fbe22d533fd1625197cd82dbf7282993d383c
         with:
           mode: matrix
           toolchain: msvc
@@ -152,10 +152,10 @@ jobs:
       - name: Install the MSVC Preview toolset
         if: matrix.preview_channel == 'true'
         id: preview
-        uses: rhalbersma/cpp-ci/.github/actions/install-msvc-preview@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+        uses: rhalbersma/cpp-ci/.github/actions/install-msvc-preview@444fbe22d533fd1625197cd82dbf7282993d383c
 
       # At or above 4.2, the callers' floor; it does nothing where the image carries one.
-      - uses: rhalbersma/cpp-ci/.github/actions/install-cmake@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+      - uses: rhalbersma/cpp-ci/.github/actions/install-cmake@444fbe22d533fd1625197cd82dbf7282993d383c
 
       - name: Report toolchain versions
         shell: pwsh
@@ -192,12 +192,12 @@ jobs:
 
       # vcpkg at this repository's pin rather than the image's, so every leg resolves the same ports.
       - name: Check out vcpkg at the pinned commit
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@444fbe22d533fd1625197cd82dbf7282993d383c
 
       # MSVC has been binary compatible across toolsets since VS 2015, so
       # dependencies built on the stable leg link against the preview leg too.
       - name: Install the test dependencies
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@444fbe22d533fd1625197cd82dbf7282993d383c
         with:
           triplet: ${{ env.TRIPLET }}
           features: ${{ inputs.vcpkg_features }}
@@ -309,19 +309,29 @@ jobs:
             "-DCMAKE_CXX_SCAN_FOR_MODULES=${env:SCAN_FOR_MODULES}" `
             @extra
 
+      - name: Leave out what already passed
+        uses: rhalbersma/cpp-ci/.github/actions/pass-list@444fbe22d533fd1625197cd82dbf7282993d383c
+        with:
+          phase: select
+          leg: ${{ inputs.cache_prefix }}-${{ inputs.arch }}-${{ matrix.label }}-${{ matrix.build_type }}
+          flags: ${{ inputs.toolset }} ${{ inputs.cmake_args }}
+          config: ${{ matrix.build_type }}
+
       # MSBuild builds one project at a time unless told otherwise, and each
       # test is a project of its own. One compile per CPU.
       - name: Build
         shell: pwsh
-        env:
-          BUILD_TYPE: ${{ matrix.build_type }}
-        run: cmake --build build --config "${env:BUILD_TYPE}" -v --parallel $env:NUMBER_OF_PROCESSORS
+        run: '& "${env:PASS_LIST}.cmd" build build -v --parallel $env:NUMBER_OF_PROCESSORS'
 
       - name: Test
         shell: pwsh
-        env:
-          BUILD_TYPE: ${{ matrix.build_type }}
-        run: ctest --test-dir build -C "${env:BUILD_TYPE}" --output-on-failure --parallel
+        run: '& "${env:PASS_LIST}.cmd" test build --output-on-failure --parallel'
+
+      - name: Record what passed
+        if: always()
+        uses: rhalbersma/cpp-ci/.github/actions/pass-list@444fbe22d533fd1625197cd82dbf7282993d383c
+        with:
+          phase: record
 
   # One check name that does not move, for branch protection to require.
   #
