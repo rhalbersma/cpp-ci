@@ -19,6 +19,7 @@
 #
 # The flags are the ones that choose the standard library or the target, such as -stdlib=libc++,
 # --gcc-toolchain=/opt/gcc-latest or -m32; a Boost outside the compiler's search path takes -isystem <prefix>/include.
+# With libc++ and AddressSanitizer they include -fsanitize=address, as every part of the program has to be instrumented.
 
 set -euo pipefail
 

@@ -569,7 +569,10 @@ def sanitizer_legs(ctx, stub, given, position):
             else:
                 triplet, rung_flags = given["vcpkg_clang_triplet"], clang_flags(ctx, entry)
                 env["VCPKG_CLANG_FLAGS"] = rung_flags
-        steps, found = boost_test(ctx, ctx.caller, name, cxx, boost_test_flags(ctx, "libcxx" if is_libcxx else entry["family"], entry))
+        # libc++ reports a container-overflow where instrumented and uninstrumented code share a vector, so the libc++
+        # leg's own Boost.Test takes the leg's sanitizer flags too, which name its standard library.
+        flags = entry["flags"].split() if is_libcxx else boost_test_flags(ctx, entry["family"], entry)
+        steps, found = boost_test(ctx, ctx.caller, name, cxx, flags)
         if steps:
             leg.what += ", its own Boost.Test"
         ignorelist = ""
