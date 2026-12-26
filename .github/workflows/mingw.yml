@@ -276,7 +276,7 @@ jobs:
 
       - name: Leave out what already passed
         if: steps.winlibs.outputs.found == 'true'
-        uses: rhalbersma/cpp-ci/.github/actions/pass-list@89a45796f12fa4cc6e8cf1a58f5bbe2c4c19b428
+        uses: rhalbersma/cpp-ci/.github/actions/pass-list@9a9623c951d890cf0bfa1735bbf9d630b8b4b77a
         with:
           phase: select
           leg: mingw-${{ matrix.label }}-${{ matrix.build_type }}
@@ -300,7 +300,7 @@ jobs:
 
       - name: Record what passed
         if: always()
-        uses: rhalbersma/cpp-ci/.github/actions/pass-list@89a45796f12fa4cc6e8cf1a58f5bbe2c4c19b428
+        uses: rhalbersma/cpp-ci/.github/actions/pass-list@9a9623c951d890cf0bfa1735bbf9d630b8b4b77a
         with:
           phase: record
 
