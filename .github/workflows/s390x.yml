@@ -245,12 +245,6 @@ jobs:
             ${DEBUG_FLAGS:+"-DCMAKE_CXX_FLAGS_DEBUG=$DEBUG_FLAGS"} \
             "${extra[@]}"
 
-      - name: Leave out what already passed
-        uses: rhalbersma/cpp-ci/.github/actions/pass-list@41f5c501fc527129bb13a4149e451e7c2f9590ea
-        with:
-          phase: select
-          leg: s390x-${{ matrix.build_type }}
-
       # Sized by memory, not by CPUs, as in gcc.yml.
       - name: Build
         env:
@@ -268,18 +262,12 @@ jobs:
             jobs=$cpus
           fi
           echo "::notice::Building with $jobs jobs: $available_mib MiB available at $BUILD_MEMORY_MIB MiB each, $cpus CPUs"
-          "$PASS_LIST" build build -v --parallel "$jobs"
+          cmake --build build -v --parallel "$jobs"
 
       # One test per CPU: each runs in an emulator process of its own, which
       # is CPU-bound and small, so a serial run would leave the rest idle.
       - name: Test
-        run: '"$PASS_LIST" test build --output-on-failure --parallel'
-
-      - name: Record what passed
-        if: always()
-        uses: rhalbersma/cpp-ci/.github/actions/pass-list@41f5c501fc527129bb13a4149e451e7c2f9590ea
-        with:
-          phase: record
+        run: ctest --test-dir build --output-on-failure --parallel
 
   # One check name that does not move, as in gcc.yml.
   all:
