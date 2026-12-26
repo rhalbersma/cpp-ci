@@ -40,6 +40,11 @@ def digest(path):
         return "missing"
 
 
+def paths_in(words):
+    """The absolute paths among the words of a command, or after an equals sign or a comma in one."""
+    return [p for w in words for p in (w, *re.split(r"[\s=,;]", w)) if os.path.isabs(p)]
+
+
 def output(*command, cwd=None):
     return subprocess.run(command, cwd=cwd, check=True, capture_output=True, text=True).stdout
 
@@ -157,10 +162,9 @@ class Build:
         """Each executable that can be traced, with its tests."""
         tests = collections.defaultdict(list)
         for test in self.tests:
-            # Anywhere in the command, as an emulator goes ahead of the program it runs.
-            for word in test.get("command", []):
-                if os.path.isabs(word):
-                    tests[os.path.realpath(word)].append(test)
+            # Anywhere in the command, as an emulator goes ahead of its program and a script takes it as -Dname=path.
+            for path in {os.path.realpath(p) for p in paths_in(test.get("command", []))}:
+                tests[path].append(test)
         for target in self.targets.values():
             if target["type"] != "EXECUTABLE" or not (closure := self.closure(target)):
                 continue
@@ -171,14 +175,17 @@ class Build:
     def told_of_sources(self, closure, tests):
         defines = [d["define"] for t in closure for g in t.get("compileGroups", []) for d in g.get("defines", [])]
         flags = [f["fragment"] for t in closure for g in t.get("compileGroups", []) for f in g.get("compileCommandFragments", [])]
-        given = defines + [f for f in flags if "-D" in f] + [w for t in tests for w in t["command"]]
+        given = defines + [f for f in flags if "-D" in f]
+        # A file that a test's command names is hashed; a directory may be read anywhere below.
+        given += [p for t in tests for p in paths_in(t["command"]) if not os.path.isfile(p)]
         return any("<source>" in self.portable(w).replace("<build>", "") for w in given)
 
-    def named_files(self, closure):
-        """The files that flags name, as an ignorelist or a linker script."""
+    def named_files(self, closure, tests):
+        """The files that flags and tests' commands name, as an ignorelist or a script."""
         fragments = [f["fragment"] for t in closure for g in t.get("compileGroups", []) for f in g.get("compileCommandFragments", [])]
         fragments += [f["fragment"] for t in closure for f in t.get("link", {}).get("commandFragments", []) if f["role"] == "flags"]
-        return {w for f in fragments for w in re.split(r"[\s=,]", f) if os.path.isabs(w) and os.path.isfile(w)}
+        fragments += [w for t in tests for w in t["command"]]
+        return {p for p in paths_in(fragments) if os.path.isfile(p)}
 
     def recipe(self, closure, tests):
         """Everything but the contents of the files that the compiles and the link read."""
@@ -336,7 +343,7 @@ def record(build, store_path):
             continue
         if (files := reads(build, closure)) is None:
             continue
-        files = files.union(loaded_by(artifact), linked_files(build, closure), build.named_files(closure)) - built_libraries
+        files = files.union(loaded_by(artifact), linked_files(build, closure), build.named_files(closure, tests)) - built_libraries
         files = sorted(build.portable(f) for f in files)
         entry = {"hash": build.hash(build.recipe(closure, tests), files), "files": files}
         programs[name] = [entry, *(e for e in programs.get(name, []) if e["files"] != files or e["hash"] != entry["hash"])][:KEPT]
