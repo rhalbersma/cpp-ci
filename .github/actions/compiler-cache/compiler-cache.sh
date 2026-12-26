@@ -49,7 +49,8 @@ install_windows() {
 install_linux() { sudo apt-get update && sudo apt-get install -y --no-install-recommends ccache; }
 
 install() {
-        if command -v ccache > /dev/null; then return 0; fi
+        # Always the pinned one on Windows, whose images may carry an old one inside another package.
+        if ! is_windows && command -v ccache > /dev/null; then return 0; fi
         case "${RUNNER_OS:-Linux}" in
                 Windows) install_windows ;;
                 macOS) retry env HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install --quiet ccache ;;
@@ -71,6 +72,7 @@ setup() {
                 exit 1
         fi
         install
+        command -v ccache
         ccache --version | head -1
 
         local dir key fresh=false
