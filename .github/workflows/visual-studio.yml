@@ -214,6 +214,13 @@ jobs:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
           key: ${{ env.VCPKG_CACHE_KEY }}${{ hashFiles('vcpkg-cache/**') }}
 
+      - name: Restore the compiler cache
+        uses: rhalbersma/cpp-ci/.github/actions/compiler-cache@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+        with:
+          phase: restore
+          leg: ${{ inputs.cache_prefix }}-${{ inputs.arch }}-${{ matrix.label }}-${{ matrix.build_type }}
+          flags: ${{ inputs.toolset }} ${{ inputs.cmake_args }}
+
       - name: Configure
         if: matrix.preview_channel != 'true'
         shell: pwsh
@@ -312,10 +319,18 @@ jobs:
       # MSBuild builds one project at a time unless told otherwise, and each
       # test is a project of its own. One compile per CPU.
       - name: Build
+        id: build
         shell: pwsh
         env:
           BUILD_TYPE: ${{ matrix.build_type }}
         run: cmake --build build --config "${env:BUILD_TYPE}" -v --parallel $env:NUMBER_OF_PROCESSORS
+
+      - name: Keep the compiler cache
+        if: always()
+        uses: rhalbersma/cpp-ci/.github/actions/compiler-cache@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+        with:
+          phase: save
+          built: ${{ steps.build.outcome }}
 
       - name: Test
         shell: pwsh
