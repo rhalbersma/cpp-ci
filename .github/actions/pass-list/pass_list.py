@@ -124,8 +124,16 @@ class Build:
     def built_by_default(self):
         """The targets a plain build builds: a project may hold others, as one that must not compile."""
         if (self.dir / "build.ninja").exists():
-            inputs = set(output("ninja", "-t", "inputs", "all", cwd=self.dir).splitlines())
-            return {i for i, t in self.targets.items() if any(a["path"] in inputs for a in t.get("artifacts", []))}
+            # "all" and each directory's own, as test/all, are aliases of files and of one another.
+            text = (self.dir / "build.ninja").read_text(encoding="utf-8")
+            aliases = {n: re.split(r"(?<!\$) ", i) for n, i in re.findall(r"^build (\S+): phony (.+)$", text, re.M)}
+            files, pending = set(), ["all"]
+            while pending:
+                if (current := pending.pop()) not in files:
+                    files.add(current)
+                    pending += aliases.get(current, [])
+            files = {re.sub(r"\$(.)", r"\1", f).replace("\\", "/") for f in files}
+            return {i for i, t in self.targets.items() if any(a["path"] in files for a in t.get("artifacts", []))}
         everything = next(t for t in self.targets.values() if t["name"] == "ALL_BUILD" and t["paths"]["build"] == ".")
         found, pending = set(), [everything["id"]]
         while pending:
