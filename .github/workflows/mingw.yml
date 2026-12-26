@@ -99,7 +99,7 @@ jobs:
       legs: ${{ steps.ladder.outputs.matrix }}
     steps:
       - id: ladder
-        uses: rhalbersma/cpp-ci/.github/actions/toolchain@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+        uses: rhalbersma/cpp-ci/.github/actions/toolchain@444fbe22d533fd1625197cd82dbf7282993d383c
         with:
           mode: matrix
           toolchain: mingw
@@ -125,7 +125,7 @@ jobs:
       # absent between release branches, and that is not this project's fault.
       - name: Install the WinLibs toolchain
         id: winlibs
-        uses: rhalbersma/cpp-ci/.github/actions/install-winlibs@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+        uses: rhalbersma/cpp-ci/.github/actions/install-winlibs@444fbe22d533fd1625197cd82dbf7282993d383c
         with:
           tag_prefix: ${{ matrix.tag_prefix }}
           snapshot: ${{ matrix.snapshot }}
@@ -139,7 +139,7 @@ jobs:
         run: echo "VCPKG_CACHE_KEY=vcpkg-mingw-${LABEL}-" >> "$GITHUB_ENV"
 
       # At or above 4.2, the callers' floor; it does nothing where the image carries one.
-      - uses: rhalbersma/cpp-ci/.github/actions/install-cmake@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+      - uses: rhalbersma/cpp-ci/.github/actions/install-cmake@444fbe22d533fd1625197cd82dbf7282993d383c
 
       - name: Report toolchain versions
         if: steps.winlibs.outputs.found == 'true'
@@ -161,11 +161,11 @@ jobs:
 
       # vcpkg at this repository's pin rather than the image's, so every leg resolves the same ports.
       - name: Check out vcpkg at the pinned commit
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@444fbe22d533fd1625197cd82dbf7282993d383c
 
       - name: Install the test dependencies
         if: steps.winlibs.outputs.found == 'true'
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@444fbe22d533fd1625197cd82dbf7282993d383c
         with:
           triplet: ${{ inputs.vcpkg_triplet }}
           features: ${{ inputs.vcpkg_features }}
@@ -276,7 +276,7 @@ jobs:
 
       - name: Leave out what already passed
         if: steps.winlibs.outputs.found == 'true'
-        uses: rhalbersma/cpp-ci/.github/actions/pass-list@e8b32ab8d53c940c88025524583d2873a17aded6
+        uses: rhalbersma/cpp-ci/.github/actions/pass-list@444fbe22d533fd1625197cd82dbf7282993d383c
         with:
           phase: select
           leg: mingw-${{ matrix.label }}-${{ matrix.build_type }}
@@ -300,7 +300,7 @@ jobs:
 
       - name: Record what passed
         if: always()
-        uses: rhalbersma/cpp-ci/.github/actions/pass-list@e8b32ab8d53c940c88025524583d2873a17aded6
+        uses: rhalbersma/cpp-ci/.github/actions/pass-list@444fbe22d533fd1625197cd82dbf7282993d383c
         with:
           phase: record
 

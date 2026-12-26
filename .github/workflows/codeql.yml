@@ -117,10 +117,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@444fbe22d533fd1625197cd82dbf7282993d383c
 
       # At or above 4.2, the callers' floor; it does nothing where the image carries one.
-      - uses: rhalbersma/cpp-ci/.github/actions/install-cmake@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+      - uses: rhalbersma/cpp-ci/.github/actions/install-cmake@444fbe22d533fd1625197cd82dbf7282993d383c
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
@@ -130,7 +130,7 @@ jobs:
 
       - name: Resolve the toolchain on this rung
         id: toolchain
-        uses: rhalbersma/cpp-ci/.github/actions/toolchain@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+        uses: rhalbersma/cpp-ci/.github/actions/toolchain@444fbe22d533fd1625197cd82dbf7282993d383c
         with:
           toolchain: gcc
           tier: ${{ inputs.gcc_tier }}
@@ -146,7 +146,7 @@ jobs:
       # The image's default GCC is older than these libraries need; the
       # extractor reads whatever standard library the build does.
       - name: Install GCC
-        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@444fbe22d533fd1625197cd82dbf7282993d383c
         with:
           version: ${{ steps.toolchain.outputs.version }}
           trunk: ${{ steps.toolchain.outputs.trunk }}
@@ -171,10 +171,10 @@ jobs:
 
       # vcpkg at this repository's pin rather than the image's, so every leg resolves the same ports.
       - name: Check out vcpkg at the pinned commit
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@444fbe22d533fd1625197cd82dbf7282993d383c
 
       - name: Install the test dependencies
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@444fbe22d533fd1625197cd82dbf7282993d383c
         with:
           triplet: ${{ inputs.vcpkg_triplet }}
           features: ${{ inputs.vcpkg_features }}

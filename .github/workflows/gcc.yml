@@ -123,7 +123,7 @@ jobs:
       legs: ${{ steps.ladder.outputs.matrix }}
     steps:
       - id: ladder
-        uses: rhalbersma/cpp-ci/.github/actions/toolchain@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+        uses: rhalbersma/cpp-ci/.github/actions/toolchain@444fbe22d533fd1625197cd82dbf7282993d383c
         with:
           mode: matrix
           toolchain: gcc
@@ -154,7 +154,7 @@ jobs:
 
     steps:
       # First, as the checkout needs its git. Where there is no container it does nothing.
-      - uses: rhalbersma/cpp-ci/.github/actions/debian-setup@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+      - uses: rhalbersma/cpp-ci/.github/actions/debian-setup@444fbe22d533fd1625197cd82dbf7282993d383c
 
       - name: Require a known target
         run: |
@@ -165,10 +165,10 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@444fbe22d533fd1625197cd82dbf7282993d383c
 
       - name: Install GCC
-        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@444fbe22d533fd1625197cd82dbf7282993d383c
         with:
           version: ${{ matrix.version }}
           trunk: ${{ matrix.trunk }}
@@ -178,7 +178,7 @@ jobs:
       # the dependencies get the GCC under test and its own libstdc++.
       - name: Locate the overlay triplets
         id: overlay
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-overlay@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-overlay@444fbe22d533fd1625197cd82dbf7282993d383c
 
       - name: Name the toolchain and its cache
         env:
@@ -193,7 +193,7 @@ jobs:
           echo "VCPKG_DEFAULT_BINARY_CACHE=$GITHUB_WORKSPACE/vcpkg-cache" >> "$GITHUB_ENV"
 
       # At or above 4.2, the callers' floor; it does nothing where the image carries one.
-      - uses: rhalbersma/cpp-ci/.github/actions/install-cmake@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+      - uses: rhalbersma/cpp-ci/.github/actions/install-cmake@444fbe22d533fd1625197cd82dbf7282993d383c
 
       - name: Report toolchain versions
         run: |
@@ -213,10 +213,10 @@ jobs:
 
       # vcpkg at this repository's pin rather than the image's, so every leg resolves the same ports.
       - name: Check out vcpkg at the pinned commit
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@444fbe22d533fd1625197cd82dbf7282993d383c
 
       - name: Install the test dependencies
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@444fbe22d533fd1625197cd82dbf7282993d383c
         with:
           triplet: ${{ env.TRIPLET }}
           features: ${{ inputs.vcpkg_features }}
@@ -278,7 +278,7 @@ jobs:
             "${extra[@]}"
 
       - name: Leave out what already passed
-        uses: rhalbersma/cpp-ci/.github/actions/pass-list@e8b32ab8d53c940c88025524583d2873a17aded6
+        uses: rhalbersma/cpp-ci/.github/actions/pass-list@444fbe22d533fd1625197cd82dbf7282993d383c
         with:
           phase: select
           leg: gcc-${{ inputs.arch }}-${{ matrix.label }}-${{ matrix.build_type }}
@@ -312,7 +312,7 @@ jobs:
 
       - name: Record what passed
         if: always()
-        uses: rhalbersma/cpp-ci/.github/actions/pass-list@e8b32ab8d53c940c88025524583d2873a17aded6
+        uses: rhalbersma/cpp-ci/.github/actions/pass-list@444fbe22d533fd1625197cd82dbf7282993d383c
         with:
           phase: record
 
