@@ -35,7 +35,8 @@ install_windows() {
         retry curl -fsSL --retry 3 -o "$dir/ccache.zip" \
                 "https://github.com/ccache/ccache/releases/download/v$WINDOWS_VERSION/$name.zip"
         echo "$WINDOWS_SHA256 *$dir/ccache.zip" | sha256sum -c -
-        unzip -oq "$dir/ccache.zip" -d "$dir"
+        # CMake's own extractor, as an image's bash may have no unzip.
+        (cd "$dir" && cmake -E tar xf ccache.zip)
         mv -f "$dir/$name/ccache.exe" "$dir/ccache.exe"
         # MSBuild takes no compiler launcher, only another program of the compiler's name, which ccache then stands for.
         mkdir -p "$dir/msbuild"
