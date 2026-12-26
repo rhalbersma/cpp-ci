@@ -25,6 +25,11 @@ add_test(NAME reader COMMAND reader)
 add_executable(emulated alone.cpp)
 add_test(NAME emulated COMMAND ${CMAKE_COMMAND} -E env $<TARGET_FILE:emulated>)
 add_executable(scripted alone.cpp)
+# One that must not compile, which a plain build leaves alone.
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/refused.cpp "#error refused\n")
+add_executable(refused EXCLUDE_FROM_ALL ${CMAKE_CURRENT_BINARY_DIR}/refused.cpp)
+add_test(NAME refused COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --config Debug --target refused)
+set_tests_properties(refused PROPERTIES WILL_FAIL TRUE)
 add_test(NAME scripted COMMAND ${CMAKE_COMMAND} -Dprogram=$<TARGET_FILE:scripted> -P ${CMAKE_CURRENT_SOURCE_DIR}/run.cmake)
 EOF
 echo 'inline int shared() { return 0; }' > project/include/shared.hpp

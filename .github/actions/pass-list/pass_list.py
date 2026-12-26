@@ -42,7 +42,7 @@ def digest(path):
 
 def paths_in(words):
     """The absolute paths among the words of a command, or after an equals sign or a comma in one."""
-    return [p for w in words for p in (w, *re.split(r"[\s=,;]", w)) if os.path.isabs(p)]
+    return [os.path.normpath(p) for w in words for p in (w, *re.split(r"[\s=,;]", w)) if os.path.isabs(p)]
 
 
 def output(*command, cwd=None):
@@ -120,6 +120,20 @@ class Build:
             for program in missing:
                 program.unlink(missing_ok=True)
 
+    @functools.cached_property
+    def built_by_default(self):
+        """The targets a plain build builds: a project may hold others, as one that must not compile."""
+        if (self.dir / "build.ninja").exists():
+            inputs = set(output("ninja", "-t", "inputs", "all", cwd=self.dir).splitlines())
+            return {i for i, t in self.targets.items() if any(a["path"] in inputs for a in t.get("artifacts", []))}
+        everything = next(t for t in self.targets.values() if t["name"] == "ALL_BUILD" and t["paths"]["build"] == ".")
+        found, pending = set(), [everything["id"]]
+        while pending:
+            if (current := pending.pop()) not in found:
+                found.add(current)
+                pending += [d["id"] for d in self.targets.get(current, {}).get("dependencies", [])]
+        return found
+
     @property
     def ctest(self):
         return ["ctest", "--test-dir", str(self.dir), *(["-C", self.config] if self.config else [])]
@@ -166,7 +180,7 @@ class Build:
             for path in {os.path.realpath(p) for p in paths_in(test.get("command", []))}:
                 tests[path].append(test)
         for target in self.targets.values():
-            if target["type"] != "EXECUTABLE" or not (closure := self.closure(target)):
+            if target["type"] != "EXECUTABLE" or target["id"] not in self.built_by_default or not (closure := self.closure(target)):
                 continue
             artifact = os.path.realpath(self.dir / target["artifacts"][0]["path"])
             if not self.told_of_sources(closure, tests.get(artifact, [])):
@@ -240,7 +254,7 @@ def select(build, store_path):
     # A library comes with the programs left that link it; one that no traced program links is always built.
     traced = set(skipped) | set(kept_programs)
     others = [t["name"] for t in build.targets.values()
-              if t["type"] != "UTILITY" and t["name"] not in reached and not t.get("isGeneratorProvided")]
+              if t["type"] != "UTILITY" and t["id"] in build.built_by_default and t["name"] not in reached and not t.get("isGeneratorProvided")]
     dropped = set(skip_tests)
     plan = {"skipped": skipped, "targets": sorted(kept_programs + others), "skip_tests": sorted(dropped),
             "tests": [t["name"] for t in build.tests if t["name"] not in dropped]}
