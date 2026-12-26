@@ -439,7 +439,7 @@ class SystemDeps(Fixture):
             "gcc-17-svn": ("g++-17", []),
             "clang-24-svn": ("clang++-24", ["--gcc-toolchain=/opt/gcc-latest"]),
             "i686-15": ("g++-15", ["-m32"]),
-            "asan-libcxx-22": ("clang++-22", ["-stdlib=libc++"]),
+            "asan-libcxx-22": ("clang++-22", ["-fsanitize=address", "-fno-omit-frame-pointer", "-stdlib=libc++"]),
         }
         for name, (cxx, flags) in expected.items():
             package = self.out / f"boost-test-{name}"
