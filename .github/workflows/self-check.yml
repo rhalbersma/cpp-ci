@@ -171,32 +171,28 @@ jobs:
           cmake -S hello -B hello/build
           ctest --test-dir hello/build -C Debug --output-on-failure --no-tests=error
 
-  # The compiler cache through a full round trip on each platform: build a
-  # small project, save, throw the cache and the build away, restore, build
-  # again, and require every compile of the second build to come from the
-  # cache. The Visual Studio legs reach ccache through MSBuild, where a launcher
-  # does nothing. Every leg carries the run's id, so a rerun never starts warm.
-  compiler-cache:
-    name: compiler-cache (${{ matrix.name }})
+  # A small project taken through the pass list, one job after another from an
+  # empty build tree: each change must rebuild what it reaches and no more, and
+  # a failing test must be built again until it passes.
+  pass-list:
+    name: pass-list (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}
     container: ${{ matrix.container }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: gcc, runner: ubuntu-24.04, container: "debian:testing", args: "-G Ninja" }
-          - { name: gcc ubuntu, runner: ubuntu-24.04, args: "-G Ninja" }
-          - { name: clang, runner: ubuntu-24.04, args: "-G Ninja -DCMAKE_CXX_COMPILER=clang++" }
-          - { name: apple-clang, runner: macos-15, args: "-G Ninja" }
+          - { name: gcc, runner: ubuntu-24.04, container: "debian:testing", args: "-G Ninja -DCMAKE_BUILD_TYPE=Debug" }
+          - { name: clang, runner: ubuntu-24.04, args: "-G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=clang++" }
+          - { name: apple-clang, runner: macos-15, args: "-G Ninja -DCMAKE_BUILD_TYPE=Debug" }
           - { name: msvc 2022, runner: windows-2022, args: "-A x64 -T host=x64" }
           - { name: msvc 2026, runner: windows-2025, args: "-A x64 -T host=x64" }
-          - { name: msvc x86, runner: windows-2025, args: "-A Win32 -T host=x64" }
           - { name: clang-cl, runner: windows-2025, args: "-A x64 -T ClangCL,host=x64" }
     defaults:
       run:
         shell: bash
     env:
-      CONFIGURE: ${{ matrix.args }}
+      PASS_LIST_CONFIG: Debug
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -209,74 +205,10 @@ jobs:
 
       - uses: ./.github/actions/install-cmake
 
-      - uses: ./.github/actions/compiler-cache
-        with:
-          phase: restore
-          leg: self-check-${{ matrix.name }}-${{ github.run_id }}-${{ github.run_attempt }}
-          read: always
-
-      - name: Write the project
-        run: |
-          set -euo pipefail
-          mkdir project
-          {
-            echo 'cmake_minimum_required(VERSION 4.2)'
-            echo 'project(cached LANGUAGES CXX)'
-            echo 'set(CMAKE_CXX_STANDARD 20)'
-            echo 'set(CMAKE_CXX_SCAN_FOR_MODULES OFF)'
-            echo 'add_executable(first first.cpp)'
-            echo 'add_executable(second second.cpp)'
-          } > project/CMakeLists.txt
-          printf '#include <vector>\nauto main() -> int { return static_cast<int>(std::vector<int>{}.size()); }\n' > project/first.cpp
-          printf '#include <string>\nauto main() -> int { return static_cast<int>(std::string{}.size()); }\n' > project/second.cpp
-
-      - name: Build into an empty cache
-        id: cold
-        run: |
-          set -euo pipefail
-          cmake -S project -B build $CONFIGURE -DCMAKE_BUILD_TYPE=Debug
-          cmake --build build --config Debug --parallel -v
-
-      - uses: ./.github/actions/compiler-cache
-        id: first
-        if: always()
-        with:
-          phase: save
-          built: ${{ steps.cold.outcome }}
-
-      - name: Throw the build and the cache away
-        run: rm -rf build "$COMPILER_CACHE_DIR"
-
-      - uses: ./.github/actions/compiler-cache
-        with:
-          phase: restore
-          leg: self-check-${{ matrix.name }}-${{ github.run_id }}-${{ github.run_attempt }}
-          read: always
-
-      - name: Build again
-        id: warm
-        run: |
-          set -euo pipefail
-          cmake -S project -B build $CONFIGURE -DCMAKE_BUILD_TYPE=Debug
-          cmake --build build --config Debug --parallel -v
-
-      - uses: ./.github/actions/compiler-cache
-        id: second
-        with:
-          phase: save
-          built: ${{ steps.warm.outcome }}
-
-      - name: Require misses first and nothing but hits after
+      - name: Skip what passed, and nothing else
         env:
-          COLD_MISSES: ${{ steps.first.outputs.misses }}
-          WARM_HITS: ${{ steps.second.outputs.hits }}
-          WARM_MISSES: ${{ steps.second.outputs.misses }}
-        run: |
-          set -euo pipefail
-          echo "cold: $COLD_MISSES misses; warm: $WARM_HITS hits, $WARM_MISSES misses"
-          test "$COLD_MISSES" -ge 2
-          test "$WARM_HITS" -ge 2
-          test "$WARM_MISSES" -eq 0
+          CONFIGURE: ${{ matrix.args }}
+        run: bash .github/actions/pass-list/self-check.sh
 
   # The install actions in a bare debian:testing container, as a job with one
   # runs them: each rung's GCC with its 32-bit multilib, each rung's Clang on
@@ -777,7 +709,7 @@ jobs:
     # nothing about what it gates. This is a display name chosen to match
     # them, not a reusable-workflow path.
     name: self-check / all
-    needs: [ actionlint, codeql, install-gcc, install-cmake, compiler-cache, debian, setup-toolchain, std-test-suite, layering, audit, ci-local, container, sanitizer-legs, gcovr, coverage, config-drift, compile-budget, compile-budget-workflow, compile-budget-dependencies ]
+    needs: [ actionlint, codeql, install-gcc, install-cmake, pass-list, debian, setup-toolchain, std-test-suite, layering, audit, ci-local, container, sanitizer-legs, gcovr, coverage, config-drift, compile-budget, compile-budget-workflow, compile-budget-dependencies ]
     # Not always(): that runs on cancellation too, so a push superseding an
     # in-flight run leaves this red on the head it just replaced. !cancelled()
     # still runs when a leg fails, which is the whole job.
@@ -790,7 +722,7 @@ jobs:
           CODEQL: ${{ needs.codeql.result }}
           INSTALL_GCC: ${{ needs.install-gcc.result }}
           INSTALL_CMAKE: ${{ needs.install-cmake.result }}
-          COMPILER_CACHE: ${{ needs.compiler-cache.result }}
+          PASS_LIST: ${{ needs.pass-list.result }}
           DEBIAN: ${{ needs.debian.result }}
           SETUP_TOOLCHAIN: ${{ needs.setup-toolchain.result }}
           STD_TEST_SUITE: ${{ needs.std-test-suite.result }}
@@ -811,7 +743,7 @@ jobs:
           echo "codeql:     $CODEQL"
           echo "install-gcc: $INSTALL_GCC"
           echo "install-cmake: $INSTALL_CMAKE"
-          echo "compiler-cache: $COMPILER_CACHE"
+          echo "pass-list: $PASS_LIST"
           echo "debian: $DEBIAN"
           echo "setup-toolchain: $SETUP_TOOLCHAIN"
           echo "std-test-suite: $STD_TEST_SUITE"
@@ -832,7 +764,7 @@ jobs:
           test "$CODEQL" = success
           test "$INSTALL_GCC" = success
           test "$INSTALL_CMAKE" = success
-          test "$COMPILER_CACHE" = success
+          test "$PASS_LIST" = success
           test "$DEBIAN" = success
           test "$SETUP_TOOLCHAIN" = success
           test "$STD_TEST_SUITE" = success

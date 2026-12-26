@@ -7,7 +7,8 @@
     pass_list.py record BUILD STORE   add the hash of each program that built and whose tests passed
 
 A program's hash covers its sources, every file its compiles read, the compiler, the compile and link flags, the
-libraries it links and loads, and its tests' commands and properties. What cannot be traced so is never skipped.
+libraries it links and loads, its tests' commands and properties, and the sanitizers' options. What cannot be traced
+so is never skipped, as a program that is told where the sources are, since it may read any of them as it runs.
 
 PASS_LIST_CONFIG names the configuration under a generator that holds several, as Visual Studio does.
 """
@@ -20,6 +21,7 @@ import os
 import pathlib
 import platform
 import re
+import shutil
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -33,8 +35,7 @@ KEPT = 4  # manifests per program, so that going back to an earlier state is a h
 @functools.cache
 def digest(path):
     try:
-        with open(path, "rb") as f:
-            return hashlib.file_digest(f, "sha256").hexdigest()
+        return hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()
     except OSError:
         return "missing"
 
@@ -52,6 +53,14 @@ def compiler_identity(path):
     if "gcc" in identity[0].lower() or "Free Software" in identity[0]:
         identity.append(digest(os.path.realpath(output(path, "-print-prog-name=cc1plus").strip())))
     return identity
+
+
+@functools.cache
+def surroundings():
+    """What a build and a run take from the machine without naming it: the linker, the assembler and the image."""
+    tools = [digest(os.path.realpath(t)) for t in map(shutil.which, ("ld", "as", "ld.lld")) if t]
+    options = {k: v for k, v in sorted(os.environ.items()) if k.endswith("SAN_OPTIONS") or k in ("ImageVersion", "PASS_LIST_SETTINGS")}
+    return [platform.system(), platform.machine(), tools, options]
 
 
 @functools.cache
@@ -141,24 +150,40 @@ class Build:
     @functools.cached_property
     def project_headers(self):
         """The names of the project's own headers: a new one may come before the header a compile read last time."""
-        files = output("git", "ls-files", "-co", "--exclude-standard", cwd=self.source).splitlines()
+        files = output("git", "-c", "safe.directory=*", "ls-files", "-co", "--exclude-standard", cwd=self.source).splitlines()
         return sorted(f for f in files if pathlib.PurePath(f).suffix in HEADERS - {""} or "/include/" in f"/{f}")
 
     def programs(self):
         """Each executable that can be traced, with its tests."""
         tests = collections.defaultdict(list)
         for test in self.tests:
-            if test.get("command"):
-                tests[os.path.realpath(test["command"][0])].append(test)
+            # Anywhere in the command, as an emulator goes ahead of the program it runs.
+            for word in test.get("command", []):
+                if os.path.isabs(word):
+                    tests[os.path.realpath(word)].append(test)
         for target in self.targets.values():
             if target["type"] != "EXECUTABLE" or not (closure := self.closure(target)):
                 continue
             artifact = os.path.realpath(self.dir / target["artifacts"][0]["path"])
-            yield target, closure, artifact, tests.get(artifact, [])
+            if not self.told_of_sources(closure, tests.get(artifact, [])):
+                yield target, closure, artifact, tests.get(artifact, [])
+
+    def told_of_sources(self, closure, tests):
+        defines = [d["define"] for t in closure for g in t.get("compileGroups", []) for d in g.get("defines", [])]
+        flags = [f["fragment"] for t in closure for g in t.get("compileGroups", []) for f in g.get("compileCommandFragments", [])]
+        given = defines + [f for f in flags if "-D" in f] + [w for t in tests for w in t["command"]]
+        return any("<source>" in self.portable(w).replace("<build>", "") for w in given)
+
+    def named_files(self, closure):
+        """The files that flags name, as an ignorelist or a linker script."""
+        fragments = [f["fragment"] for t in closure for g in t.get("compileGroups", []) for f in g.get("compileCommandFragments", [])]
+        fragments += [f["fragment"] for t in closure for f in t.get("link", {}).get("commandFragments", []) if f["role"] == "flags"]
+        return {w for f in fragments for w in re.split(r"[\s=,]", f) if os.path.isabs(w) and os.path.isfile(w)}
 
     def recipe(self, closure, tests):
         """Everything but the contents of the files that the compiles and the link read."""
-        parts = [FORMAT, platform.platform(), self.project_headers]
+        # vcpkg's own record of what it installed, whose DLLs a program on Windows loads.
+        parts = [FORMAT, surroundings(), self.project_headers, digest(self.dir / "vcpkg_installed/vcpkg/status")]
         for target in closure:
             groups = [{k: v for k, v in g.items() if k != "sourceIndexes"} | {"sources": [target["sources"][i]["path"] for i in g["sourceIndexes"]]}
                       for g in target.get("compileGroups", [])]
@@ -311,7 +336,7 @@ def record(build, store_path):
             continue
         if (files := reads(build, closure)) is None:
             continue
-        files = files.union(loaded_by(artifact), linked_files(build, closure)) - built_libraries
+        files = files.union(loaded_by(artifact), linked_files(build, closure), build.named_files(closure)) - built_libraries
         files = sorted(build.portable(f) for f in files)
         entry = {"hash": build.hash(build.recipe(closure, tests), files), "files": files}
         programs[name] = [entry, *(e for e in programs.get(name, []) if e["files"] != files or e["hash"] != entry["hash"])][:KEPT]
@@ -323,6 +348,9 @@ def record(build, store_path):
     pathlib.Path(store_path).parent.mkdir(parents=True, exist_ok=True)
     pathlib.Path(store_path).write_text(json.dumps(store, separators=(",", ":")))
     print(f"::notice::{added} programs added to the pass list")
+    if summary := os.environ.get("GITHUB_OUTPUT"):
+        with open(summary, "a") as f:
+            f.write(f"added={added}\n")
 
 
 def main():

@@ -18,6 +18,12 @@ foreach(name one two)
     add_test(NAME ${name} COMMAND ${name})
 endforeach()
 add_executable(alone alone.cpp)
+# Told where the sources are, so it is never skipped; and one run through another program.
+add_executable(reader alone.cpp)
+target_compile_definitions(reader PRIVATE DATA="${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME reader COMMAND reader)
+add_executable(emulated alone.cpp)
+add_test(NAME emulated COMMAND ${CMAKE_COMMAND} -E env $<TARGET_FILE:emulated>)
 EOF
 echo 'inline int shared() { return 0; }' > project/include/shared.hpp
 echo 'int helper() { return 0; }' > project/helper.cpp
@@ -35,15 +41,16 @@ leg() {
   "$python" "$list" build build --parallel > build.log 2>&1 || { cat build.log; exit 1; }
   "$python" "$list" test build --output-on-failure > test.log 2>&1 || result=no
   "$python" "$list" record build store.json
-  grep -q "notice::$1 of 3 programs" select.log || { echo "::error::expected $1 skipped"; exit 1; }
+  grep -q "notice::$1 of 4 programs" select.log || { echo "::error::expected $1 skipped"; exit 1; }
   [ "$result" = "$2" ] || { cat test.log; echo "::error::expected success: $2"; exit 1; }
 }
 
 echo "== first run";            leg 0 yes
-echo "== nothing changed";      leg 3 yes; grep -q "; 0 left to build" select.log
-echo "== one test edited";      echo '// edited' >> project/one.cpp;             leg 2 yes
-echo "== shared header edited"; echo '// edited' >> project/include/shared.hpp;  leg 1 yes
-echo "== library edited";       echo '// edited' >> project/helper.cpp;          leg 1 yes
-echo "== a failing test";       sed -i 's/return shared()/return 1 + shared()/' project/one.cpp; leg 2 no
-echo "== still failing";        leg 2 no
+echo "== nothing changed";      leg 4 yes; grep -q "; 1 left to build" select.log
+echo "== one test edited";      echo '// edited' >> project/one.cpp;             leg 3 yes
+echo "== shared header edited"; echo '// edited' >> project/include/shared.hpp;  leg 2 yes
+echo "== library edited";       echo '// edited' >> project/helper.cpp;          leg 2 yes
+echo "== a failing test";       sed -i 's/return shared()/return 1 + shared()/' project/one.cpp; leg 3 no
+echo "== still failing";        leg 3 no
 echo "== a new header";         touch project/include/vector.hpp;                leg 0 no
+echo "== a sanitizer option";  UBSAN_OPTIONS=halt_on_error=1 leg 0 no
