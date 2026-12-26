@@ -42,6 +42,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { name: clang, runner: ubuntu-24.04, args: "-G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=clang++" }
+          - { name: msvc 2022, runner: windows-2022, args: "-A x64 -T host=x64" }
+          - { name: msvc 2026, runner: windows-2025, args: "-A x64 -T host=x64" }
           - { name: clang-cl, runner: windows-2025, args: "-A x64 -T ClangCL,host=x64" }
     defaults:
       run:
@@ -52,12 +55,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - uses: ./.github/actions/debian-setup
+
       - uses: ./.github/actions/install-cmake
+
       - name: Skip what passed, and nothing else
         env:
           CONFIGURE: ${{ matrix.args }}
         run: bash .github/actions/pass-list/self-check.sh
-      - if: failure()
-        run: |
-          find build -name '*.tlog' | head -20
-          python -c "import json;s=json.load(open('store.json'));print(s['programs']);print('\n'.join(s['files'][:60]))"

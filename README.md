@@ -1146,11 +1146,11 @@ caller rather than this repository.
 | `vcpkg-setup` | Check out and bootstrap vcpkg at this repository's pinned commit, in place of the runner image's |
 | `vcpkg-overlay` | Locate the overlay triplets, which live here rather than in each caller |
 | `vcpkg-install` | `vcpkg install`, retried around a download vcpkg will not retry |
-| `compiler-cache` | ccache in front of the compiler, its cache kept between runs: phase `restore` before Configure and phase `save` after Build, on every platform and generator but not under `/analyze`, which ccache passes on uncached. A run on the default branch starts empty and refreshes it |
 | `clang-tidy` | clang-tidy's passes over a configured build, the one script CI and a local run share |
 | `gcovr` | The coverage gate's gcovr run and its exclusions, the one script CI and a local run share |
 | `sanitizer-legs` | The sanitizer ladder's legs, crossed with the compiler rungs each runs on, the one table CI and a local run share |
 | `layering` | The header layering check over a caller's folders, read from the `#include` lines, the one script CI and a local run share |
+| `pass-list` | Skip building and running a test whose every input is what it was when it last passed: phase `select` after Configure and phase `record` after Test. It keeps hashes and file names, no compiled output. A run on the default branch skips nothing and starts the list afresh |
 | `audit` | What no compiler checks, through its `audit.sh`: a check of the caller's own given as `run`, the [rendered stubs](#rendered-stubs), the names each include's trailing comment lists, every `ranges::` qualified, and the layering |
 | `readme-matrix` | The caller's README CI matrix against the toolchain table, at the pinned commit and at main |
 | `config-drift` | A report of where a group of repositories disagree on the files they share, and which commit of this repository each pins |
