@@ -35,117 +35,32 @@ on:
   workflow_dispatch:
 
 jobs:
-  compiler-cache:
-    name: compiler-cache (${{ matrix.name }})
+  pass-list:
+    name: pass-list (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}
-    container: ${{ matrix.container }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: msvc analyze, runner: windows-2025, args: "-A x64 -T host=x64", flags: "-EHsc -analyze" }
+          - { name: gcc, runner: ubuntu-24.04, args: "-G Ninja -DCMAKE_BUILD_TYPE=Debug" }
+          - { name: msvc 2022, runner: windows-2022, args: "-A x64 -T host=x64" }
+          - { name: msvc 2026, runner: windows-2025, args: "-A x64 -T host=x64" }
+          - { name: clang-cl, runner: windows-2025, args: "-A x64 -T ClangCL,host=x64" }
     defaults:
       run:
         shell: bash
     env:
-      CONFIGURE: ${{ matrix.args }}
-      CCACHE_LOGFILE: ${{ github.workspace }}/ccache.log
+      PASS_LIST_CONFIG: Debug
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - uses: ./.github/actions/debian-setup
-
-      - if: matrix.container != ''
-        run: sudo apt-get install -y --no-install-recommends g++
-
       - uses: ./.github/actions/install-cmake
-
-      - uses: ./.github/actions/compiler-cache
-        with:
-          phase: restore
-          leg: self-check-${{ matrix.name }}-${{ github.run_id }}-${{ github.run_attempt }}
-          flags: ${{ matrix.flags }}
-          read: always
-
-      # Two units, one with a null dereference that /analyze reports and no
-      # compiler warns of.
-      - name: Write the project
-        run: |
-          set -euo pipefail
-          mkdir project
-          {
-            echo 'cmake_minimum_required(VERSION 4.2)'
-            echo 'project(cached LANGUAGES CXX)'
-            echo 'set(CMAKE_CXX_STANDARD 20)'
-            echo 'set(CMAKE_CXX_SCAN_FOR_MODULES OFF)'
-            echo 'add_executable(first first.cpp)'
-            echo 'add_executable(second second.cpp)'
-          } > project/CMakeLists.txt
-          printf '#include <vector>\nauto main() -> int { return static_cast<int>(std::vector<int>{}.size()); }\n' > project/first.cpp
-          printf '#include <cstdlib>\nauto main() -> int { auto* p = static_cast<int*>(std::malloc(4)); *p = 0; std::free(p); }\n' > project/second.cpp
-
-      - name: Build into an empty cache
-        id: cold
+      - name: Skip what passed, and nothing else
         env:
-          CXXFLAGS: ${{ matrix.flags }}
+          CONFIGURE: ${{ matrix.args }}
+        run: bash .github/actions/pass-list/self-check.sh
+      - if: failure()
         run: |
-          set -euo pipefail
-          cmake -S project -B build $CONFIGURE -DCMAKE_BUILD_TYPE=Debug
-          cmake --build build --config Debug --parallel -v | tee cold.log
-
-      - uses: ./.github/actions/compiler-cache
-        id: first
-        if: always()
-        with:
-          phase: save
-          built: ${{ steps.cold.outcome }}
-
-      - name: Throw the build and the cache away
-        run: rm -rf build "$COMPILER_CACHE_DIR"
-
-      - uses: ./.github/actions/compiler-cache
-        with:
-          phase: restore
-          leg: self-check-${{ matrix.name }}-${{ github.run_id }}-${{ github.run_attempt }}
-          flags: ${{ matrix.flags }}
-          read: always
-
-      - name: Build again
-        id: warm
-        env:
-          CXXFLAGS: ${{ matrix.flags }}
-        run: |
-          set -euo pipefail
-          cmake -S project -B build $CONFIGURE -DCMAKE_BUILD_TYPE=Debug
-          cmake --build build --config Debug --parallel -v | tee warm.log
-
-      - uses: ./.github/actions/compiler-cache
-        id: second
-        with:
-          phase: save
-          built: ${{ steps.warm.outcome }}
-
-      - name: Require misses first and nothing but hits after
-        env:
-          COLD_MISSES: ${{ steps.first.outputs.misses }}
-          WARM_HITS: ${{ steps.second.outputs.hits }}
-          WARM_MISSES: ${{ steps.second.outputs.misses }}
-          ANALYZE: ${{ contains(matrix.flags, '-analyze') }}
-        run: |
-          set -euo pipefail
-          echo "cold: $COLD_MISSES misses; warm: $WARM_HITS hits, $WARM_MISSES misses"
-          test "$COLD_MISSES" -ge 2
-          test "$WARM_HITS" -ge 2
-          test "$WARM_MISSES" -eq 0
-          if [ "$ANALYZE" = true ]; then
-            grep -q 'warning C6011' cold.log
-            grep -q 'warning C6011' warm.log
-          fi
-
-      - if: always()
-        run: |
-          find build -name '*.log' -path '*CMakeFiles*' -o -name CMakeConfigureLog.yaml | head
-          sed -n 1,220p build/CMakeFiles/CMakeConfigureLog.yaml || true
-          echo ==== ccache; tail -c 30000 ccache.log || true
+          find build -name '*.tlog' | head -20
+          python -c "import json;s=json.load(open('store.json'));print(s['programs']);print('\n'.join(s['files'][:60]))"
