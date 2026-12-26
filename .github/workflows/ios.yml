@@ -182,6 +182,13 @@ jobs:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
           key: ${{ env.VCPKG_CACHE_KEY }}${{ hashFiles('vcpkg-cache/**') }}
 
+      - name: Restore the compiler cache
+        uses: rhalbersma/cpp-ci/.github/actions/compiler-cache@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+        with:
+          phase: restore
+          leg: ios-${{ matrix.ios }}-${{ matrix.build_type }}
+          flags: ${{ inputs.cxx_flags }} ${{ inputs.cmake_args }}
+
       # The chainloaded toolchain names the SDK, the architecture and the
       # deployment target, and sets CMAKE_CROSSCOMPILING_EMULATOR, so ctest
       # runs every test inside the booted simulator. The empty-array form of
@@ -217,7 +224,15 @@ jobs:
             ${extra[@]+"${extra[@]}"}
 
       - name: Build
+        id: build
         run: cmake --build build -v
+
+      - name: Keep the compiler cache
+        if: always()
+        uses: rhalbersma/cpp-ci/.github/actions/compiler-cache@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+        with:
+          phase: save
+          built: ${{ steps.build.outcome }}
 
       - name: Test
         run: ctest --test-dir build --output-on-failure

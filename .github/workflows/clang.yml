@@ -218,6 +218,13 @@ jobs:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
           key: ${{ env.VCPKG_CACHE_KEY }}${{ hashFiles('vcpkg-cache/**') }}
 
+      - name: Restore the compiler cache
+        uses: rhalbersma/cpp-ci/.github/actions/compiler-cache@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+        with:
+          phase: restore
+          leg: clang-${{ matrix.label }}-${{ matrix.build_type }}
+          flags: ${{ inputs.cxx_flags }} ${{ inputs.cmake_args }}
+
       - name: Configure
         shell: bash
         env:
@@ -263,6 +270,7 @@ jobs:
       # units coincide. The runner then stops answering and is shut down
       # mid-Build, rather than any compiler failing.
       - name: Build
+        id: build
         env:
           BUILD_MEMORY_MIB: ${{ inputs.build_memory_mib }}
         shell: bash
@@ -279,6 +287,13 @@ jobs:
           fi
           echo "::notice::Building with $jobs jobs: $available_mib MiB available at $BUILD_MEMORY_MIB MiB each, $cpus CPUs"
           cmake --build build -v --parallel "$jobs"
+
+      - name: Keep the compiler cache
+        if: always()
+        uses: rhalbersma/cpp-ci/.github/actions/compiler-cache@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+        with:
+          phase: save
+          built: ${{ steps.build.outcome }}
 
       - name: Test
         run: ctest --test-dir build --output-on-failure --parallel

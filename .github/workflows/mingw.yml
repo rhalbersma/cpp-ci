@@ -200,6 +200,14 @@ jobs:
           Expand-Archive ninja.zip -DestinationPath C:\ninja
           echo "C:\ninja" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8NoBOM -Append
 
+      - name: Restore the compiler cache
+        if: steps.winlibs.outputs.found == 'true'
+        uses: rhalbersma/cpp-ci/.github/actions/compiler-cache@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+        with:
+          phase: restore
+          leg: mingw-${{ matrix.label }}-${{ matrix.build_type }}
+          flags: ${{ inputs.cmake_args }}
+
       # Explicit: Ninja is single-config and vcpkg defaults to Debug, so the
       # build type has to be named for the Test step to put the matching
       # dependency DLLs on PATH.
@@ -275,8 +283,16 @@ jobs:
             @extra
 
       - name: Build
+        id: build
         if: steps.winlibs.outputs.found == 'true'
         run: cmake --build build -v
+
+      - name: Keep the compiler cache
+        if: always()
+        uses: rhalbersma/cpp-ci/.github/actions/compiler-cache@69ec501c4f68ad02921dbdf6c6088a7759a3b709
+        with:
+          phase: save
+          built: ${{ steps.build.outcome }}
 
       - name: Test
         if: steps.winlibs.outputs.found == 'true'
