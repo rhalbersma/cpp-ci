@@ -59,7 +59,7 @@ echo "== one test edited";      echo '// edited' >> project/one.cpp;            
 echo "== shared header edited"; echo '// edited' >> project/include/shared.hpp;  leg 3 yes
 echo "== library edited";       echo '// edited' >> project/helper.cpp;          leg 3 yes
 echo "== a test's script edited"; echo '# edited' >> project/run.cmake;     leg 4 yes
-echo "== a failing test";       sed -i 's/return shared()/return 1 + shared()/' project/one.cpp; leg 4 no
+echo "== a failing test";       sed 's/return shared()/return 1 + shared()/' project/one.cpp > failing.cpp; mv failing.cpp project/one.cpp; leg 4 no
 echo "== still failing";        leg 4 no
 echo "== a new header";         touch project/include/vector.hpp;                leg 0 no
 echo "== a sanitizer option";  UBSAN_OPTIONS=halt_on_error=1 leg 0 no
