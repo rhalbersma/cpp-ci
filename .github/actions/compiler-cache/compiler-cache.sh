@@ -35,7 +35,8 @@ install_windows() {
         retry curl -fsSL --retry 3 -o "$dir/ccache.zip" \
                 "https://github.com/ccache/ccache/releases/download/v$WINDOWS_VERSION/$name.zip"
         echo "$WINDOWS_SHA256 *$dir/ccache.zip" | sha256sum -c -
-        unzip -oq "$dir/ccache.zip" -d "$dir"
+        # CMake's own extractor, as an image's bash may have no unzip.
+        (cd "$dir" && cmake -E tar xf ccache.zip)
         mv -f "$dir/$name/ccache.exe" "$dir/ccache.exe"
         # MSBuild takes no compiler launcher, only another program of the compiler's name, which ccache then stands for.
         mkdir -p "$dir/msbuild"
@@ -48,7 +49,8 @@ install_windows() {
 install_linux() { sudo apt-get update && sudo apt-get install -y --no-install-recommends ccache; }
 
 install() {
-        if command -v ccache > /dev/null; then return 0; fi
+        # Always the pinned one on Windows, whose images may carry an old one inside another package.
+        if ! is_windows && command -v ccache > /dev/null; then return 0; fi
         case "${RUNNER_OS:-Linux}" in
                 Windows) install_windows ;;
                 macOS) retry env HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install --quiet ccache ;;
@@ -70,6 +72,7 @@ setup() {
                 exit 1
         fi
         install
+        command -v ccache
         ccache --version | head -1
 
         local dir key fresh=false

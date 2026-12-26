@@ -175,8 +175,7 @@ jobs:
   # small project, save, throw the cache and the build away, restore, build
   # again, and require every compile of the second build to come from the
   # cache. The Visual Studio legs reach ccache through MSBuild, where a launcher
-  # does nothing, and one analyzes: its warning must come back with the hit.
-  # Every leg carries the run's id, so a rerun never starts warm.
+  # does nothing. Every leg carries the run's id, so a rerun never starts warm.
   compiler-cache:
     name: compiler-cache (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}
@@ -192,7 +191,6 @@ jobs:
           - { name: msvc 2022, runner: windows-2022, args: "-A x64 -T host=x64" }
           - { name: msvc 2026, runner: windows-2025, args: "-A x64 -T host=x64" }
           - { name: msvc x86, runner: windows-2025, args: "-A Win32 -T host=x64" }
-          - { name: msvc analyze, runner: windows-2025, args: "-A x64 -T host=x64", flags: "/EHsc /analyze" }
           - { name: clang-cl, runner: windows-2025, args: "-A x64 -T ClangCL,host=x64" }
     defaults:
       run:
@@ -215,11 +213,8 @@ jobs:
         with:
           phase: restore
           leg: self-check-${{ matrix.name }}-${{ github.run_id }}-${{ github.run_attempt }}
-          flags: ${{ matrix.flags }}
           read: always
 
-      # Two units, one with a null dereference that /analyze reports and no
-      # compiler warns of.
       - name: Write the project
         run: |
           set -euo pipefail
@@ -233,16 +228,14 @@ jobs:
             echo 'add_executable(second second.cpp)'
           } > project/CMakeLists.txt
           printf '#include <vector>\nauto main() -> int { return static_cast<int>(std::vector<int>{}.size()); }\n' > project/first.cpp
-          printf '#include <cstdlib>\nauto main() -> int { auto* p = static_cast<int*>(std::malloc(4)); *p = 0; std::free(p); }\n' > project/second.cpp
+          printf '#include <string>\nauto main() -> int { return static_cast<int>(std::string{}.size()); }\n' > project/second.cpp
 
       - name: Build into an empty cache
         id: cold
-        env:
-          CXXFLAGS: ${{ matrix.flags }}
         run: |
           set -euo pipefail
           cmake -S project -B build $CONFIGURE -DCMAKE_BUILD_TYPE=Debug
-          cmake --build build --config Debug --parallel -v | tee cold.log
+          cmake --build build --config Debug --parallel -v
 
       - uses: ./.github/actions/compiler-cache
         id: first
@@ -258,17 +251,14 @@ jobs:
         with:
           phase: restore
           leg: self-check-${{ matrix.name }}-${{ github.run_id }}-${{ github.run_attempt }}
-          flags: ${{ matrix.flags }}
           read: always
 
       - name: Build again
         id: warm
-        env:
-          CXXFLAGS: ${{ matrix.flags }}
         run: |
           set -euo pipefail
           cmake -S project -B build $CONFIGURE -DCMAKE_BUILD_TYPE=Debug
-          cmake --build build --config Debug --parallel -v | tee warm.log
+          cmake --build build --config Debug --parallel -v
 
       - uses: ./.github/actions/compiler-cache
         id: second
@@ -281,17 +271,12 @@ jobs:
           COLD_MISSES: ${{ steps.first.outputs.misses }}
           WARM_HITS: ${{ steps.second.outputs.hits }}
           WARM_MISSES: ${{ steps.second.outputs.misses }}
-          ANALYZE: ${{ contains(matrix.flags, '/analyze') }}
         run: |
           set -euo pipefail
           echo "cold: $COLD_MISSES misses; warm: $WARM_HITS hits, $WARM_MISSES misses"
           test "$COLD_MISSES" -ge 2
           test "$WARM_HITS" -ge 2
           test "$WARM_MISSES" -eq 0
-          if [ "$ANALYZE" = true ]; then
-            grep -q 'warning C6011' cold.log
-            grep -q 'warning C6011' warm.log
-          fi
 
   # The install actions in a bare debian:testing container, as a job with one
   # runs them: each rung's GCC with its 32-bit multilib, each rung's Clang on

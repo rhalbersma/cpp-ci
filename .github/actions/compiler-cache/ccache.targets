@@ -9,13 +9,17 @@
   it from the environment variable ForceImportBeforeCppTargets, after the toolset has set its own values.
 -->
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
-  <PropertyGroup Condition="'$(CcacheMsbuildDir)' != ''">
+  <!-- Not CMake's own probes of the compiler, some of which build in a folder with a new name every time. -->
+  <PropertyGroup>
+    <UseCcache Condition="'$(CcacheMsbuildDir)' != '' and !$(MSBuildProjectDirectory.Contains('CMakeFiles'))">true</UseCcache>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(UseCcache)' == 'true'">
     <CLToolPath>$(CcacheMsbuildDir)</CLToolPath>
     <!-- One source file to a compiler call, as ccache keeps nothing of a call with several. -->
     <UseMultiToolTask>true</UseMultiToolTask>
     <TrackFileAccess>false</TrackFileAccess>
   </PropertyGroup>
-  <ItemDefinitionGroup Condition="'$(CcacheMsbuildDir)' != ''">
+  <ItemDefinitionGroup Condition="'$(UseCcache)' == 'true'">
     <ClCompile>
       <!-- Debug information in the object file, since a program database is shared by every compile that writes to it. -->
       <DebugInformationFormat Condition="'%(ClCompile.DebugInformationFormat)' != ''">OldStyle</DebugInformationFormat>
