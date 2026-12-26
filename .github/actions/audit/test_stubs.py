@@ -233,6 +233,7 @@ class Check(unittest.TestCase):
         self.assertIn("https://github.com/someone/other/security", own["SECURITY.md"])
         self.assertTrue(own[".gitignore"].endswith("/data/\n"))
         self.assertIn("IndentWidth: 8", shared[".clang-format"])
+        self.assertIn("AlignOperands: AlignAfterOperator", shared[".clang-format"])
 
     def test_the_readme_tables_render_between_the_markers_and_a_drifted_cell_fails(self):
         readme = f"# Demo\n\nWe test:\n\n{stubs.README_BEGIN}\nan old table\n{stubs.README_END}\n\nMore prose.\n"
