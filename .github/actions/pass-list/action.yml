@@ -26,6 +26,12 @@ inputs:
       and never correctness.
     required: false
     default: ""
+  flags:
+    description: >
+      Whatever else tells this job from another of the same leg: the caller's
+      compiler flags and CMake arguments. Hashed into the name.
+    required: false
+    default: ""
   config:
     description: The configuration to build, under a generator that holds several.
     required: false
@@ -45,6 +51,7 @@ runs:
       shell: bash
       env:
         LEG: ${{ inputs.leg }}
+        FLAGS: ${{ inputs.flags }}
         CONFIG: ${{ inputs.config }}
         SETTINGS: ${{ inputs.settings }}
         DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
@@ -62,7 +69,7 @@ runs:
         fi
         fresh=false
         if [ "$GITHUB_REF" = "refs/heads/$DEFAULT_BRANCH" ]; then fresh=true; fi
-        slug=$(printf '%s' "$LEG" | tr -cs 'A-Za-z0-9.+-' '-')
+        slug=$(printf '%s' "$LEG" | tr -cs 'A-Za-z0-9.+-' '-')-$(printf '%s' "$FLAGS" | git hash-object --stdin | cut -c1-12)
         {
           echo "PASS_LIST=$dir/pass-list"
           echo "PASS_LIST_STORE=$dir/list/store.json"
