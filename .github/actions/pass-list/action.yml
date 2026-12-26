@@ -1,0 +1,107 @@
+#          Copyright Rein Halbersma 2026.
+# Distributed under the Boost Software License, Version 1.0.
+#    (See accompanying file LICENSE_1_0.txt or copy at
+#          http://www.boost.org/LICENSE_1_0.txt)
+
+name: Pass list
+description: >
+  Skip building and running a test whose every input is what it was when it
+  last passed. Run it twice: with phase "select" after Configure, and with
+  phase "record" after Test, under always() so a job with a failure still
+  keeps what passed. In between, build with "$PASS_LIST" build <build tree>
+  and test with "$PASS_LIST" test <build tree>, which hand any further
+  arguments to cmake --build and to ctest; PowerShell calls "$PASS_LIST.cmd".
+  The list holds hashes and file
+  names, no compiled output. A run on the default branch, which is what the
+  weekly canary dispatches, skips nothing and starts the list afresh.
+
+inputs:
+  phase:
+    description: '"select" after Configure, or "record" after Test.'
+    required: true
+  leg:
+    description: >
+      What names this job among all of the caller's, as "gcc-x64-15-Debug".
+      Two jobs with one name overwrite each other's list, which costs time
+      and never correctness.
+    required: false
+    default: ""
+  flags:
+    description: >
+      Whatever else tells this job from another of the same leg: the caller's
+      compiler flags and CMake arguments. Hashed into the name.
+    required: false
+    default: ""
+  config:
+    description: The configuration to build, under a generator that holds several.
+    required: false
+    default: ""
+  settings:
+    description: >
+      What else a pass depends on that only the Test step sets, as a
+      sanitizer's options.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - if: inputs.phase == 'select'
+      id: setup
+      shell: bash
+      env:
+        LEG: ${{ inputs.leg }}
+        FLAGS: ${{ inputs.flags }}
+        CONFIG: ${{ inputs.config }}
+        SETTINGS: ${{ inputs.settings }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      run: |
+        set -euo pipefail
+        python=$(command -v python3 || command -v python)
+        dir=${RUNNER_TEMP//\\//}/pass-list
+        mkdir -p "$dir"
+        # One word that runs the tool, in whichever shell the caller's step uses.
+        tool=${GITHUB_ACTION_PATH//\\//}/pass_list.py
+        printf '#!/usr/bin/env bash\nexec "%s" "%s" "$@"\n' "$python" "$tool" > "$dir/pass-list"
+        chmod +x "$dir/pass-list"
+        if [ "$RUNNER_OS" = Windows ]; then
+          printf '@"%s" "%s" %%*\r\n' "$(cygpath -w "$python")" "$(cygpath -w "$tool")" > "$dir/pass-list.cmd"
+        fi
+        fresh=false
+        if [ "$GITHUB_REF" = "refs/heads/$DEFAULT_BRANCH" ]; then fresh=true; fi
+        slug=$(printf '%s' "$LEG" | tr -cs 'A-Za-z0-9.+-' '-')-$(printf '%s' "$FLAGS" | git hash-object --stdin | cut -c1-12)
+        {
+          echo "PASS_LIST=$dir/pass-list"
+          echo "PASS_LIST_STORE=$dir/list/store.json"
+          echo "PASS_LIST_DIR=$dir/list"
+          echo "PASS_LIST_KEY=pass-list-$slug-"
+          echo "PASS_LIST_CONFIG=$CONFIG"
+          echo "PASS_LIST_SETTINGS=$SETTINGS"
+        } >> "$GITHUB_ENV"
+        echo "fresh=$fresh" >> "$GITHUB_OUTPUT"
+
+    - if: inputs.phase == 'select' && steps.setup.outputs.fresh != 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ${{ env.PASS_LIST_DIR }}
+        key: ${{ env.PASS_LIST_KEY }}
+        restore-keys: ${{ env.PASS_LIST_KEY }}
+
+    - if: inputs.phase == 'select'
+      shell: bash
+      run: '"$PASS_LIST" select build "$PASS_LIST_STORE"'
+
+    # Nothing to do where the select phase never ran, as in a job whose setup failed.
+    - if: inputs.phase == 'record' && env.PASS_LIST != ''
+      id: record
+      shell: bash
+      run: |
+        set -euo pipefail
+        "$PASS_LIST" record build "$PASS_LIST_STORE"
+
+    # A new entry per run, as an entry is never overwritten.
+    - if: inputs.phase == 'record' && steps.record.outputs.added != '0' && steps.record.outputs.added != ''
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ${{ env.PASS_LIST_DIR }}
+        key: ${{ env.PASS_LIST_KEY }}${{ github.run_id }}-${{ github.run_attempt }}

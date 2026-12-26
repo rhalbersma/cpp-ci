@@ -364,7 +364,7 @@ def build_and_test(ctx, build, given, env, options=None):
     jobs = ctx.jobs or build_jobs(given.get("build_memory_mib") or 4096)
     return [
         Step(["cmake", "--build", str(build), "-v", "--parallel", str(jobs)], env),
-        Step(["ctest", "--test-dir", str(build), "--output-on-failure"], {**env, **(options or {})}),
+        Step(["ctest", "--test-dir", str(build), "--output-on-failure", "--parallel"], {**env, **(options or {})}),
     ]
 
 
