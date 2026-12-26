@@ -301,7 +301,7 @@ jobs:
           cmake --build build -v --parallel "$jobs"
 
       - name: Test
-        run: ctest --test-dir build --output-on-failure
+        run: ctest --test-dir build --output-on-failure --parallel
 
   # One check name that does not move, for branch protection to require.
   #

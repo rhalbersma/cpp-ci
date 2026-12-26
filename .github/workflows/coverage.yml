@@ -252,7 +252,7 @@ jobs:
         run: cmake --build build -v
 
       - name: Test
-        run: ctest --test-dir build --output-on-failure
+        run: ctest --test-dir build --output-on-failure --parallel
 
       # The coverage gate and its exclusions, in the script a developer runs
       # before pushing; the script carries the reasons for each exclusion.

@@ -171,6 +171,45 @@ jobs:
           cmake -S hello -B hello/build
           ctest --test-dir hello/build -C Debug --output-on-failure --no-tests=error
 
+  # A small project taken through the pass list, one job after another from an
+  # empty build tree: each change must rebuild what it reaches and no more, and
+  # a failing test must be built again until it passes.
+  pass-list:
+    name: pass-list (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: gcc, runner: ubuntu-24.04, container: "debian:testing", args: "-G Ninja -DCMAKE_BUILD_TYPE=Debug" }
+          - { name: clang, runner: ubuntu-24.04, args: "-G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=clang++" }
+          - { name: apple-clang, runner: macos-15, args: "-G Ninja -DCMAKE_BUILD_TYPE=Debug" }
+          - { name: msvc 2022, runner: windows-2022, args: "-A x64 -T host=x64" }
+          - { name: msvc 2026, runner: windows-2025, args: "-A x64 -T host=x64" }
+          - { name: clang-cl, runner: windows-2025, args: "-A x64 -T ClangCL,host=x64" }
+    defaults:
+      run:
+        shell: bash
+    env:
+      PASS_LIST_CONFIG: Debug
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/debian-setup
+
+      - if: matrix.container != ''
+        run: sudo apt-get install -y --no-install-recommends g++
+
+      - uses: ./.github/actions/install-cmake
+
+      - name: Skip what passed, and nothing else
+        env:
+          CONFIGURE: ${{ matrix.args }}
+        run: bash .github/actions/pass-list/self-check.sh
+
   # The install actions in a bare debian:testing container, as a job with one
   # runs them: each rung's GCC with its 32-bit multilib, each rung's Clang on
   # that GCC's libstdc++, a CMake at the callers' floor, and gcovr. Clang's
@@ -670,7 +709,7 @@ jobs:
     # nothing about what it gates. This is a display name chosen to match
     # them, not a reusable-workflow path.
     name: self-check / all
-    needs: [ actionlint, codeql, install-gcc, install-cmake, debian, setup-toolchain, std-test-suite, layering, audit, ci-local, container, sanitizer-legs, gcovr, coverage, config-drift, compile-budget, compile-budget-workflow, compile-budget-dependencies ]
+    needs: [ actionlint, codeql, install-gcc, install-cmake, pass-list, debian, setup-toolchain, std-test-suite, layering, audit, ci-local, container, sanitizer-legs, gcovr, coverage, config-drift, compile-budget, compile-budget-workflow, compile-budget-dependencies ]
     # Not always(): that runs on cancellation too, so a push superseding an
     # in-flight run leaves this red on the head it just replaced. !cancelled()
     # still runs when a leg fails, which is the whole job.
@@ -683,6 +722,7 @@ jobs:
           CODEQL: ${{ needs.codeql.result }}
           INSTALL_GCC: ${{ needs.install-gcc.result }}
           INSTALL_CMAKE: ${{ needs.install-cmake.result }}
+          PASS_LIST: ${{ needs.pass-list.result }}
           DEBIAN: ${{ needs.debian.result }}
           SETUP_TOOLCHAIN: ${{ needs.setup-toolchain.result }}
           STD_TEST_SUITE: ${{ needs.std-test-suite.result }}
@@ -703,6 +743,7 @@ jobs:
           echo "codeql:     $CODEQL"
           echo "install-gcc: $INSTALL_GCC"
           echo "install-cmake: $INSTALL_CMAKE"
+          echo "pass-list: $PASS_LIST"
           echo "debian: $DEBIAN"
           echo "setup-toolchain: $SETUP_TOOLCHAIN"
           echo "std-test-suite: $STD_TEST_SUITE"
@@ -723,6 +764,7 @@ jobs:
           test "$CODEQL" = success
           test "$INSTALL_GCC" = success
           test "$INSTALL_CMAKE" = success
+          test "$PASS_LIST" = success
           test "$DEBIAN" = success
           test "$SETUP_TOOLCHAIN" = success
           test "$STD_TEST_SUITE" = success

@@ -1150,6 +1150,7 @@ caller rather than this repository.
 | `gcovr` | The coverage gate's gcovr run and its exclusions, the one script CI and a local run share |
 | `sanitizer-legs` | The sanitizer ladder's legs, crossed with the compiler rungs each runs on, the one table CI and a local run share |
 | `layering` | The header layering check over a caller's folders, read from the `#include` lines, the one script CI and a local run share |
+| `pass-list` | Skip building and running a test whose every input is what it was when it last passed: phase `select` after Configure and phase `record` after Test. It keeps hashes and file names, no compiled output. A run on the default branch skips nothing and starts the list afresh |
 | `audit` | What no compiler checks, through its `audit.sh`: a check of the caller's own given as `run`, the [rendered stubs](#rendered-stubs), the names each include's trailing comment lists, every `ranges::` qualified, and the layering |
 | `readme-matrix` | The caller's README CI matrix against the toolchain table, at the pinned commit and at main |
 | `config-drift` | A report of where a group of repositories disagree on the files they share, and which commit of this repository each pins |

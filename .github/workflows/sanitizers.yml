@@ -458,7 +458,7 @@ jobs:
         run: |
           set -euo pipefail
           read -ra options <<< "$OPTIONS"
-          env "${options[@]}" ctest --test-dir build --output-on-failure
+          env "${options[@]}" ctest --test-dir build --output-on-failure --parallel
 
   # One check name that does not move, for branch protection to require.
   #
