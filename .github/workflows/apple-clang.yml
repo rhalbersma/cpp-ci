@@ -102,7 +102,7 @@ jobs:
       legs: ${{ steps.ladder.outputs.matrix }}
     steps:
       - id: ladder
-        uses: rhalbersma/cpp-ci/.github/actions/toolchain@444fbe22d533fd1625197cd82dbf7282993d383c
+        uses: rhalbersma/cpp-ci/.github/actions/toolchain@67a702631125c8ac515216e4700dc138bc18b2ee
         with:
           mode: matrix
           toolchain: apple-clang
@@ -152,10 +152,10 @@ jobs:
 
       # vcpkg at this repository's pin rather than the image's, so every leg resolves the same ports.
       - name: Check out vcpkg at the pinned commit
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@444fbe22d533fd1625197cd82dbf7282993d383c
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@67a702631125c8ac515216e4700dc138bc18b2ee
 
       - name: Install the test dependencies
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@444fbe22d533fd1625197cd82dbf7282993d383c
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@67a702631125c8ac515216e4700dc138bc18b2ee
         with:
           triplet: ${{ inputs.vcpkg_triplet }}
           features: ${{ inputs.vcpkg_features }}
@@ -218,7 +218,7 @@ jobs:
             ${extra[@]+"${extra[@]}"}
 
       - name: Leave out what already passed
-        uses: rhalbersma/cpp-ci/.github/actions/pass-list@444fbe22d533fd1625197cd82dbf7282993d383c
+        uses: rhalbersma/cpp-ci/.github/actions/pass-list@67a702631125c8ac515216e4700dc138bc18b2ee
         with:
           phase: select
           leg: apple-clang-${{ matrix.label }}-${{ matrix.build_type }}
@@ -232,7 +232,7 @@ jobs:
 
       - name: Record what passed
         if: always()
-        uses: rhalbersma/cpp-ci/.github/actions/pass-list@444fbe22d533fd1625197cd82dbf7282993d383c
+        uses: rhalbersma/cpp-ci/.github/actions/pass-list@67a702631125c8ac515216e4700dc138bc18b2ee
         with:
           phase: record
 

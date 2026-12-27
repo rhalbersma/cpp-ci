@@ -123,7 +123,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@444fbe22d533fd1625197cd82dbf7282993d383c
+      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@67a702631125c8ac515216e4700dc138bc18b2ee
 
       # From the image's own archive, so no source is added, and named at its
       # exact candidate version for the reason s390x.yml gives.
@@ -154,7 +154,7 @@ jobs:
           fi
 
       - name: Install the Android NDK
-        uses: rhalbersma/cpp-ci/.github/actions/install-android-ndk@444fbe22d533fd1625197cd82dbf7282993d383c
+        uses: rhalbersma/cpp-ci/.github/actions/install-android-ndk@67a702631125c8ac515216e4700dc138bc18b2ee
         with:
           version: ${{ inputs.ndk_version }}
           sha1: ${{ inputs.ndk_sha1 }}
@@ -164,10 +164,10 @@ jobs:
       # the ports and the tests share one compiler, one libc++ and one level.
       - name: Locate the overlay triplets
         id: overlay
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-overlay@444fbe22d533fd1625197cd82dbf7282993d383c
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-overlay@67a702631125c8ac515216e4700dc138bc18b2ee
 
       # At or above 4.2, the callers' floor; it does nothing where the image carries one.
-      - uses: rhalbersma/cpp-ci/.github/actions/install-cmake@444fbe22d533fd1625197cd82dbf7282993d383c
+      - uses: rhalbersma/cpp-ci/.github/actions/install-cmake@67a702631125c8ac515216e4700dc138bc18b2ee
 
       - name: Report toolchain versions
         run: |
@@ -185,10 +185,10 @@ jobs:
 
       # vcpkg at this repository's pin rather than the image's, so every leg resolves the same ports.
       - name: Check out vcpkg at the pinned commit
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@444fbe22d533fd1625197cd82dbf7282993d383c
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@67a702631125c8ac515216e4700dc138bc18b2ee
 
       - name: Install the test dependencies
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@444fbe22d533fd1625197cd82dbf7282993d383c
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@67a702631125c8ac515216e4700dc138bc18b2ee
         with:
           triplet: ${{ env.TRIPLET }}
           features: ${{ inputs.vcpkg_features }}
@@ -238,7 +238,7 @@ jobs:
             "${extra[@]}"
 
       - name: Leave out what already passed
-        uses: rhalbersma/cpp-ci/.github/actions/pass-list@444fbe22d533fd1625197cd82dbf7282993d383c
+        uses: rhalbersma/cpp-ci/.github/actions/pass-list@67a702631125c8ac515216e4700dc138bc18b2ee
         with:
           phase: select
           leg: android-${{ matrix.api_level }}-${{ matrix.build_type }}
@@ -269,7 +269,7 @@ jobs:
 
       - name: Record what passed
         if: always()
-        uses: rhalbersma/cpp-ci/.github/actions/pass-list@444fbe22d533fd1625197cd82dbf7282993d383c
+        uses: rhalbersma/cpp-ci/.github/actions/pass-list@67a702631125c8ac515216e4700dc138bc18b2ee
         with:
           phase: record
 
