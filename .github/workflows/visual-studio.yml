@@ -341,7 +341,7 @@ jobs:
           $jobs = [math]::Max(1, [math]::Min($cpus, [int][math]::Floor($available / [int]$env:BUILD_MEMORY_MIB)))
           Write-Host "::notice::Building with $jobs jobs: $available MiB available at $env:BUILD_MEMORY_MIB MiB each, $cpus CPUs"
           $log = Join-Path $env:RUNNER_TEMP 'build.log'
-          $probe = Start-Job { $peak = @{}; $low = [int64]::MaxValue; while ($true) { Get-Process cl, clang-cl -ErrorAction SilentlyContinue | ForEach-Object { $peak["$($_.Name) $($_.Id)"] = [math]::Round($_.PeakPagedMemorySize64 / 1MB) }; $free = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory; if ($free -lt $low) { $low = $free }; ($peak.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 12 | ForEach-Object { "$($_.Value)" }) -join ' ' | Set-Content "$env:RUNNER_TEMP/peak.txt"; [math]::Round($low / 1KB) | Set-Content "$env:RUNNER_TEMP/low.txt"; Start-Sleep 2 } }
+          $probe = Start-Job { $peak = @{}; $low = [int64]::MaxValue; while ($true) { Get-Process cl, clang-cl -ErrorAction SilentlyContinue | ForEach-Object { $peak["$($_.Name) $($_.Id)"] = [math]::Round($_.PeakPagedMemorySize64 / 1MB) }; $free = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory; if ($free -lt $low) { $low = $free }; ($peak.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 12 | ForEach-Object { "$($_.Value)" }) -join ' ' | Out-String | Set-Content "$env:RUNNER_TEMP/peak.txt"; [math]::Round($low / 1KB) | Set-Content "$env:RUNNER_TEMP/low.txt"; Start-Sleep 2 } }
           & "${env:PASS_LIST}.cmd" build build -v --parallel $jobs 2>&1 | Tee-Object -FilePath $log
           $status = $LASTEXITCODE
           $exhausted = 'C1060|C1076|C1002|LNK1102|out of memory|paging file is too small'
@@ -350,7 +350,7 @@ jobs:
             & "${env:PASS_LIST}.cmd" build build -v --parallel 1
             $status = $LASTEXITCODE
           }
-          Stop-Job $probe
+          Stop-Job $probe; foreach ($f in 'peak.txt', 'low.txt') { if (-not (Test-Path "$env:RUNNER_TEMP/$f")) { 'none' | Set-Content "$env:RUNNER_TEMP/$f" } }
           Write-Host "PROBE largest compiles, MiB: $(Get-Content $env:RUNNER_TEMP/peak.txt); least free, MiB: $(Get-Content $env:RUNNER_TEMP/low.txt)"
           exit $status
 
