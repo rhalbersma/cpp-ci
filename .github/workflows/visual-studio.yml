@@ -318,10 +318,22 @@ jobs:
           config: ${{ matrix.build_type }}
 
       # MSBuild builds one project at a time unless told otherwise, and each
-      # test is a project of its own. One compile per CPU.
+      # test is a project of its own. One compile per CPU, which a few tests with
+      # long constant evaluations next to one another can take out of memory:
+      # what failed then builds again by itself. Any other error is final.
       - name: Build
         shell: pwsh
-        run: '& "${env:PASS_LIST}.cmd" build build -v --parallel $env:NUMBER_OF_PROCESSORS'
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'build.log'
+          & "${env:PASS_LIST}.cmd" build build -v --parallel $env:NUMBER_OF_PROCESSORS 2>&1 | Tee-Object -FilePath $log
+          $status = $LASTEXITCODE
+          $exhausted = 'C1060|C1076|C1002|LNK1102|out of memory|paging file is too small'
+          if ($status -ne 0 -and (Select-String -Path $log -Pattern $exhausted -Quiet)) {
+            Write-Host "::notice::The parallel build ran out of memory; building what is left one at a time"
+            & "${env:PASS_LIST}.cmd" build build -v --parallel 1
+            $status = $LASTEXITCODE
+          }
+          exit $status
 
       - name: Test
         shell: pwsh
