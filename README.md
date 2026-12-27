@@ -389,7 +389,7 @@ workflow, so a group defined here would land in the caller's own group and
 cancel it. The stub knows whether it was reached by a push, a schedule, or a
 canary; these do not.
 
-**The Linux rows size their build by memory,** as the
+**The Linux and Windows rows size their build by memory,** as the
 [sanitizer build](#sanitizers) does. `gcc.yml`, `clang.yml` and
 `clang-libc++.yml` take `build_memory_mib`, 4096 by default, and run as many
 compile jobs as `MemAvailable` holds at that budget, at least one and at most
@@ -397,7 +397,8 @@ one per CPU, where Ninja alone would run two more than the CPUs. A
 template-heavy suite's heaviest units peak at several GiB, more with libc++,
 and three of them coinciding on a 16 GB runner leave it shut down mid-Build
 rather than reporting a compiler error. A caller whose units are small passes
-less.
+less. `visual-studio.yml` takes the same input for the projects MSBuild builds
+at a time, and builds what still runs out of memory again, one at a time.
 
 #### 32-bit targets
 

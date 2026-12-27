@@ -100,6 +100,14 @@ on:
         type: string
         required: false
         default: ""
+      build_memory_mib:
+        description: >
+          Memory budgeted per parallel compile, in MiB. The build runs as many
+          projects at a time as the runner's available memory holds at this
+          budget, at least one and at most one per CPU.
+        type: number
+        required: false
+        default: 4096
 
 jobs:
   ladder:
@@ -318,10 +326,30 @@ jobs:
           config: ${{ matrix.build_type }}
 
       # MSBuild builds one project at a time unless told otherwise, and each
-      # test is a project of its own. One compile per CPU.
+      # test is a project of its own. Sized by memory, as the Linux rows are:
+      # long constant evaluations side by side otherwise starve the runner
+      # until it stops answering. Where the budget still proves too small, the
+      # compiler says so, and what failed builds again by itself. Any other
+      # error is final.
       - name: Build
+        env:
+          BUILD_MEMORY_MIB: ${{ inputs.build_memory_mib }}
         shell: pwsh
-        run: '& "${env:PASS_LIST}.cmd" build build -v --parallel $env:NUMBER_OF_PROCESSORS'
+        run: |
+          $available = [int][math]::Floor((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1024)
+          $cpus = [int]$env:NUMBER_OF_PROCESSORS
+          $jobs = [math]::Max(1, [math]::Min($cpus, [int][math]::Floor($available / [int]$env:BUILD_MEMORY_MIB)))
+          Write-Host "::notice::Building with $jobs jobs: $available MiB available at $env:BUILD_MEMORY_MIB MiB each, $cpus CPUs"
+          $log = Join-Path $env:RUNNER_TEMP 'build.log'
+          & "${env:PASS_LIST}.cmd" build build -v --parallel $jobs 2>&1 | Tee-Object -FilePath $log
+          $status = $LASTEXITCODE
+          $exhausted = 'C1060|C1076|C1002|LNK1102|out of memory|paging file is too small'
+          if ($status -ne 0 -and (Select-String -Path $log -Pattern $exhausted -Quiet)) {
+            Write-Host "::notice::The build ran out of memory; building what is left one at a time"
+            & "${env:PASS_LIST}.cmd" build build -v --parallel 1
+            $status = $LASTEXITCODE
+          }
+          exit $status
 
       - name: Test
         shell: pwsh
