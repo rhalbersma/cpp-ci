@@ -383,6 +383,11 @@ class CommandLines(Fixture):
         self.assertEqual(built, [str(self.caller), str(self.caller / "test/consumer/find_package"),
                                  str(self.caller / "test/consumer/fetch_content")])
 
+    def test_consumption_builds_the_library_before_installing_it(self):
+        build = str(self.out / "consumption" / "build")
+        commands = [step.argv[1:3] for step in self.leg("consumption").steps]
+        self.assertLess(commands.index(["--build", build]), commands.index(["--install", build]))
+
     def test_dry_run_prints_the_commands(self):
         stream = io.StringIO()
         with contextlib.redirect_stdout(stream):

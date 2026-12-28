@@ -595,7 +595,7 @@ def sanitizer_legs(ctx, stub, given, position):
 
 
 def consumption_leg(ctx, stub, given, name, position):
-    """consumption.yml: install the library, then build and run each consumption model the caller has."""
+    """consumption.yml: build and install the library, then build and run each consumption model the caller has."""
     file, job_id, workflow = stub[:3]
     ctx = ctx.inside(workflow)
     entry = rung(ctx, "gcc", given["gcc_tier"], stub)
@@ -633,6 +633,7 @@ def consumption_leg(ctx, stub, given, name, position):
             Step(["git", "-C", str(source), "checkout", "--detach", "--quiet", revision]),
             Step(["cmake", "-S", str(source), "-B", str(build), "-G", generator, f"-DCMAKE_C_COMPILER={cc}",
                   f"-DCMAKE_CXX_COMPILER={cxx}", f"-DCMAKE_PREFIX_PATH={search}", scan, "-DBUILD_TESTING=OFF"], env),
+            Step(["cmake", "--build", str(build)]),
             Step(["cmake", "--install", str(build), "--prefix", str(deps)]),
         ]
     library = [f"-DCMAKE_TOOLCHAIN_FILE={ctx.toolchain_file()}", f"-DVCPKG_TARGET_TRIPLET={triplet}",
@@ -644,6 +645,7 @@ def consumption_leg(ctx, stub, given, name, position):
         Step(["cmake", "-S", str(ctx.caller), "-B", str(root / "build"), "-G", generator, f"-DCMAKE_C_COMPILER={cc}",
               f"-DCMAKE_CXX_COMPILER={cxx}", "-DBUILD_TESTING=OFF", scan, *library,
               *([f"-DCMAKE_PREFIX_PATH={library_search}"] if library_search else []), *str(given["cmake_args"] or "").split()], env),
+        Step(["cmake", "--build", str(root / "build")]),
         Step(["cmake", "--install", str(root / "build"), "--prefix", str(prefix)]),
     ]
     for model in models:
