@@ -343,7 +343,7 @@ that suite.
 | Configured and built, not run | `codeql.yml` and `msvc-analyze.yml`, their per-header units only |
 | Configured off; a consumer built instead | `consumption.yml` |
 | Configured for a compile database only | `clang-tidy.yml` |
-| Not configured at all | `clang-format.yml`, `actionlint.yml`, `scorecard.yml`, `compile-budget.yml`, `pages.yml` (an MkDocs site, built strict and deployed from main), `audit.yml` (the audit action) |
+| Not configured at all | `clang-format.yml`, `actionlint.yml`, `scorecard.yml`, `compile-budget.yml`, `pages.yml` (an MkDocs site, built strict and deployed from main; `module_dir` also builds the library as WebAssembly for its pages), `audit.yml` (the audit action) |
 
 `Gate`, in the tables below, is the check name to tick under branch
 protection, with `<job>` standing for the caller's own job id: a stub whose job

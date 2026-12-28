@@ -19,15 +19,87 @@ on:
         type: string
         required: false
         default: tools/mkdocs-requirements.txt
+      module_dir:
+        description: >
+          The documentation folder that WebAssembly modules go into, for a site whose pages run the library. They are
+          what the caller's CMake installs as the component "site" when Emscripten builds it. Empty for none.
+        type: string
+        required: false
+        default: ""
+      emsdk_version:
+        description: As in emscripten.yml, for the modules.
+        type: string
+        required: false
+        default: "6.0.12"
 
 jobs:
   # MkDocs in --strict mode fails the build on a link to a page or an anchor that does not exist.
   site:
     runs-on: ubuntu-24.04
+    env:
+      TRIPLET: wasm32-emscripten-eh
+      VCPKG_BINARY_SOURCES: "clear;default,readwrite"
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-cache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Install Emscripten
+        if: inputs.module_dir != ''
+        uses: rhalbersma/cpp-ci/.github/actions/install-emsdk@67a702631125c8ac515216e4700dc138bc18b2ee
+        with:
+          version: ${{ inputs.emsdk_version }}
+
+      - name: Locate the overlay triplets
+        if: inputs.module_dir != ''
+        id: overlay
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-overlay@67a702631125c8ac515216e4700dc138bc18b2ee
+
+      - name: Install CMake
+        if: inputs.module_dir != ''
+        uses: rhalbersma/cpp-ci/.github/actions/install-cmake@67a702631125c8ac515216e4700dc138bc18b2ee
+
+      # The one that emscripten.yml saves, which holds the same ports.
+      - name: Restore vcpkg binary cache
+        if: inputs.module_dir != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-emscripten-${{ inputs.emsdk_version }}-
+          restore-keys: vcpkg-emscripten-${{ inputs.emsdk_version }}-
+
+      - name: Check out vcpkg at the pinned commit
+        if: inputs.module_dir != ''
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@67a702631125c8ac515216e4700dc138bc18b2ee
+
+      - name: Install the dependencies
+        if: inputs.module_dir != ''
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@67a702631125c8ac515216e4700dc138bc18b2ee
+        with:
+          triplet: ${{ env.TRIPLET }}
+          overlay_triplets: ${{ steps.overlay.outputs.triplets }}
+
+      # WebAssembly's own exceptions, which every browser has: a browser runs them faster than -fexceptions.
+      - name: Build the modules
+        if: inputs.module_dir != ''
+        env:
+          MODULE_DIR: ${{ inputs.module_dir }}
+          OVERLAY_TRIPLETS: ${{ steps.overlay.outputs.triplets }}
+        run: |
+          set -euo pipefail
+          cmake -S . -B "${RUNNER_TEMP}/modules" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=OFF \
+            -DCMAKE_TOOLCHAIN_FILE="$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" \
+            -DVCPKG_CHAINLOAD_TOOLCHAIN_FILE="$EMSDK/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake" \
+            -DVCPKG_TARGET_TRIPLET="$TRIPLET" \
+            -DVCPKG_OVERLAY_TRIPLETS="$OVERLAY_TRIPLETS" \
+            -DCMAKE_CXX_SCAN_FOR_MODULES=OFF \
+            -DCMAKE_CXX_FLAGS=-fwasm-exceptions \
+            -DCMAKE_EXE_LINKER_FLAGS=-fwasm-exceptions
+          cmake --build "${RUNNER_TEMP}/modules"
+          cmake --install "${RUNNER_TEMP}/modules" --component site --prefix "$MODULE_DIR"
 
       - name: Install MkDocs, pinned by hash
         env:

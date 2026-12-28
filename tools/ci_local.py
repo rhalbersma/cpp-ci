@@ -25,7 +25,8 @@ Each shared workflow maps to the legs its Linux runner runs, with the same cmake
     clang-format.yml                       clang-format --dry-run --Werror over the stub's paths
     actionlint.yml                         actionlint over the stub's workflow glob
     audit.yml                              audit: the audit action's audit.sh, with the stub's run and layering
-    pages.yml                              site: MkDocs, hash-pinned into a virtual environment, built --strict
+    pages.yml                              site: MkDocs, hash-pinned into a virtual environment, built --strict, without
+                                           the WebAssembly modules that module_dir asks for
     anything else                          listed as skipped, with the reason
 
 A leg is named for the stub's job and the rung's label: the job id loses a _ladder suffix and takes hyphens for
