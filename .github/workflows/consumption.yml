@@ -275,6 +275,7 @@ jobs:
               -DCMAKE_PREFIX_PATH="$search" \
               -DCMAKE_CXX_SCAN_FOR_MODULES="$SCAN_FOR_MODULES" \
               -DBUILD_TESTING=OFF
+            cmake --build "dep-build-$n"
             cmake --install "dep-build-$n" --prefix "$prefix"
           done <<< "$DEPENDENCY_REPOS"
           if [ "$n" -eq 0 ]; then
@@ -386,6 +387,11 @@ jobs:
             -DBUILD_TESTING=OFF \
             -DCMAKE_CXX_SCAN_FOR_MODULES="$SCAN_FOR_MODULES" \
             "${library[@]}" "${deps[@]}" "${caller[@]}"
+
+      # Nothing to do for a header-only library; one that compiles has its
+      # library file to install only after this.
+      - name: Build
+        run: cmake --build build
 
       - name: Install
         run: cmake --install build --prefix "$GITHUB_WORKSPACE/install-prefix"
