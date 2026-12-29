@@ -56,7 +56,6 @@ packages=(
         "clang-${VERSION}"
         "lldb-${VERSION}"
         "lld-${VERSION}"
-        "clangd-${VERSION}"
 )
 if [ "$LIBCXX" = "true" ]; then
         packages+=("libc++-${VERSION}-dev" "libc++abi-${VERSION}-dev")
