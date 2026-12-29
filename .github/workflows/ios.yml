@@ -117,7 +117,7 @@ jobs:
 
       - name: Locate the overlay triplets
         id: overlay
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-overlay@67a702631125c8ac515216e4700dc138bc18b2ee
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-overlay@fd55194f2ce03bd16330015752b4f356fe7fb628
 
       # The newest runtime of the leg's release, on the newest iPhone that
       # runtime supports, booted before the build so it is ready by the tests.
@@ -163,10 +163,10 @@ jobs:
 
       # vcpkg at this repository's pin rather than the image's, so every leg resolves the same ports.
       - name: Check out vcpkg at the pinned commit
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@67a702631125c8ac515216e4700dc138bc18b2ee
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@fd55194f2ce03bd16330015752b4f356fe7fb628
 
       - name: Install the test dependencies
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@67a702631125c8ac515216e4700dc138bc18b2ee
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@fd55194f2ce03bd16330015752b4f356fe7fb628
         with:
           triplet: ${{ env.TRIPLET }}
           features: ${{ inputs.vcpkg_features }}
@@ -217,7 +217,7 @@ jobs:
             ${extra[@]+"${extra[@]}"}
 
       - name: Leave out what already passed
-        uses: rhalbersma/cpp-ci/.github/actions/pass-list@67a702631125c8ac515216e4700dc138bc18b2ee
+        uses: rhalbersma/cpp-ci/.github/actions/pass-list@fd55194f2ce03bd16330015752b4f356fe7fb628
         with:
           phase: select
           leg: ios-${{ matrix.ios }}-${{ matrix.build_type }}
@@ -231,7 +231,7 @@ jobs:
 
       - name: Record what passed
         if: always()
-        uses: rhalbersma/cpp-ci/.github/actions/pass-list@67a702631125c8ac515216e4700dc138bc18b2ee
+        uses: rhalbersma/cpp-ci/.github/actions/pass-list@fd55194f2ce03bd16330015752b4f356fe7fb628
         with:
           phase: record
 
