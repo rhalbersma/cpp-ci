@@ -120,6 +120,29 @@ class Fixture(unittest.TestCase):
         return {leg.name: leg.skip for leg in self.legs if leg.skip}
 
 
+class S390xFlags(Fixture):
+    """The s390x job's flags run on this machine's GCC, and its cross build stays CI's."""
+
+    workflows = WORKFLOWS | {"s390x.yml": stub({"s390x_ladder": ("s390x", {"vcpkg_features": "test", "cxx_flags": "-Wextra"})})}
+
+    def test_it_runs_after_the_stable_suites_of_its_kind(self):
+        runnable = self.runnable()
+        self.assertEqual(runnable.count("gcc-o1-15"), 1)
+        self.assertLess(runnable.index("gcc-o1-15"), runnable.index("gcc-16"))
+        self.assertIn("CI-only", self.skipped()["s390x"])
+
+    def test_it_takes_the_workflows_debug_flags_and_the_stubs_own(self):
+        argv = self.configure("gcc-o1-15").argv
+        self.assertIn("-DCMAKE_CXX_FLAGS_DEBUG=-g1 -O1", argv)
+        self.assertIn("-DCMAKE_BUILD_TYPE=Debug", argv)
+        self.assertIn("-DCMAKE_CXX_COMPILER=g++-15", argv)
+        self.assertIn("-DCMAKE_CXX_FLAGS=-Wextra", argv)
+        self.assertIn("-DVCPKG_TARGET_TRIPLET=x64-linux-gcc", argv)
+
+    def test_quick_leaves_it_out(self):
+        self.assertNotIn("gcc-o1-15", [leg.name for leg in ci_local.quick(self.legs)])
+
+
 class Discovery(Fixture):
     def test_legs_in_run_order(self):
         self.assertEqual(self.runnable(), [
