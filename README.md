@@ -1051,10 +1051,15 @@ takes the sanitizer's own id, as `asan-15` or `ubsan-clang-22`. The one-leg
 workflows are `actionlint`, `format`, `coverage` and `consumption`. A name two
 stubs would share is prefixed with the stub's file name.
 
+A caller with an s390x job also gets `gcc-o1-15`, a build and test with that
+job's flags, `-g1 -O1` by default, on the stable GCC for x86-64. No other GCC job
+compiles at `-O1`, where GCC gives warnings it gives at no other level, so
+without this leg they first fail a build in CI.
+
 Skipped, and listed with the reason: the Windows and macOS workflows, which no
 Linux machine reproduces (`visual-studio`, `msvc-analyze`, `mingw`,
 `apple-clang`, `ios`), and those that stay CI's (`emscripten`, `android-ndk`,
-`s390x`, `codeql`, `scorecard`, `compile-budget`). A caller's own jobs, those
+`s390x`'s own cross build, `codeql`, `scorecard`, `compile-budget`). A caller's own jobs, those
 calling no workflow here, are not this runner's and appear nowhere; the
 caller's wrapper runs them itself.
 

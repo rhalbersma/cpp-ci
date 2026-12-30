@@ -379,8 +379,9 @@ def label_name(label):
     return label.lower().replace(" ", "-")
 
 
-def suite_legs(ctx, stub, given, family, position):
-    """gcc.yml, clang.yml or clang-libc++.yml: one leg per tier, libc++ at the stable tier alone."""
+def suite_legs(ctx, stub, given, family, position, name_as=None):
+    """gcc.yml, clang.yml or clang-libc++.yml: one leg per tier, libc++ at the stable tier alone. A leg is named for
+    its job unless name_as gives another."""
     file, job_id, workflow = stub[:3]
     ctx = ctx.inside(workflow)
     btype = build_type(given["build_types"])
@@ -389,7 +390,7 @@ def suite_legs(ctx, stub, given, family, position):
         raise SystemExit(f"{file}/{job_id}: arch is x64 or x86, not '{arch}'")
     legs = []
     for tier, entry in rungs(ctx, family, given["tiers"]):
-        name = f"{base_name(job_id)}-{label_name(entry['label'])}"
+        name = f"{base_name(name_as or job_id)}-{label_name(entry['label'])}"
         group = SUITE_STABLE if tier == "stable" else SUITE_OTHER
         order = (group, TIERS.index(tier), list(SUITES.values()).index(family), file, position)
         build = ctx.leg_dir(name)
@@ -427,6 +428,18 @@ def suite_legs(ctx, stub, given, family, position):
                          *vcpkg_args(ctx, ctx.caller, triplet, given["vcpkg_features"], arch=arch), *found, *tail_args(given)]
             leg.steps = [*prepare, Step(configure, env), *build_and_test(ctx, build, given, env)]
         legs.append(leg)
+    return legs
+
+
+def s390x_flags_legs(ctx, stub, given, position):
+    """s390x.yml's flags on this machine's own GCC: it is GCC's only -O1 build, where it warns as it does at no
+    other level, so its -Werror otherwise first speaks in CI."""
+    file, job_id = stub[:2]
+    native = inputs(ctx, "gcc", {})
+    native |= {key: value for key, value in given.items() if key in native} | {"tiers": "stable"}
+    legs = suite_legs(ctx, (file, job_id, "gcc", *stub[3:]), native, "gcc", position, name_as="gcc_o1")
+    for leg in legs:
+        leg.what += f", with that job's {native['debug_flags']} but for x86-64"
     return legs
 
 
@@ -787,6 +800,8 @@ def discover(ctx):
             legs.append(audit_leg(ctx, stub, given, position))
         elif workflow == "pages":
             legs.append(site_leg(ctx, stub, given, position))
+        elif workflow == "s390x":
+            legs += [*s390x_flags_legs(ctx, stub, given, position), skipped_leg(stub, position)]
         else:
             legs.append(skipped_leg(stub, position))
     legs += manifest_legs(ctx, manifest(ctx.caller), len(found))
