@@ -102,10 +102,20 @@ on:
         type: boolean
         required: false
         default: true
+      needed:
+        description: >
+          Whether there is anything to measure. Off, the job is skipped and
+          its check still reported, which branch protection takes as passed;
+          a caller skipping its own job reports no gate check at all, and a
+          pull request that requires one waits for it forever.
+        type: boolean
+        required: false
+        default: true
 
 jobs:
   coverage:
     name: gcovr
+    if: inputs.needed
     runs-on: ubuntu-24.04
     # Debian testing packages every GCC rung, trunk included, where the runner's Ubuntu needs a PPA and a snapshot.
     container: debian:testing

@@ -330,13 +330,16 @@ class Renderer:
 
     # ---------------------------------------------------------------- one-job checks
 
-    def simple(self, title: str, job: str, workflow: str, on: str, preamble: str = "", job_comment: str = "", job_head: str = "", permissions: str = "permissions:\n  contents: read\n", shared: bool = False) -> str:
+    def simple(self, title: str, job: str, workflow: str, on: str, preamble: str = "", job_comment: str = "", job_head: str = "", permissions: str = "permissions:\n  contents: read\n", shared: bool = False, extra: dict[str, str] | None = None) -> str:
         spec = self.jobs.get(job.replace("_", "-"), {})
         out = self.header(title) + "\n" + preamble + permissions
         out += "\nconcurrency:\n  group: ${{ github.workflow }}-${{ github.ref }}\n  cancel-in-progress: true\n\n" + on + "\njobs:\n"
+        if "needs: changes" in job_head:
+            out += comment("Whether this pull request changes anything this workflow reads.", 2)
+            out += "  changes:\n    uses: ./.github/workflows/changes.yml\n\n"
         out += comment(spec.get("comment", job_comment), 2) if spec.get("comment", job_comment) else ""
         out += f"  {job}:\n{job_head}    uses: {self.cpp_ci_uses('workflows', workflow)}\n"
-        out += self.with_block(workflow, spec.get("with", ""), shared=shared)
+        out += self.with_block(workflow, spec.get("with", ""), shared=shared, extra=extra)
         return out
 
     def actionlint(self) -> str:
@@ -367,7 +370,9 @@ class Renderer:
               f"  schedule:\n    - cron: '{self.cron('coverage')}'\n  workflow_dispatch:\n")
         return self.simple("Coverage", "coverage", "coverage.yml", on,
                            preamble="# id-token for Codecov's tokenless upload; the shared workflow cannot exceed what is granted here.\n",
-                           permissions="permissions:\n  contents: read\n  id-token: write\n", shared=True)
+                           permissions="permissions:\n  contents: read\n  id-token: write\n", shared=True,
+                           job_comment="Called even where nothing needs measuring: a job skipped inside the shared workflow still reports the check branch protection requires, where one skipped here reports none.",
+                           job_head="    needs: changes\n", extra={"needed": "${{ needs.changes.outputs.coverage == 'true' }}"})
 
     def scorecard(self) -> str:
         on = f"on:\n  push:\n    branches: [ main ]\n  branch_protection_rule:\n  schedule:\n    - cron: '{self.cron('scorecard')}'\n  workflow_dispatch:\n"
@@ -399,14 +404,16 @@ class Renderer:
         out += "on:\n  workflow_call:\n    outputs:\n      build:\n        description: >\n"
         out += "          'true' unless the event is a pull request Dependabot opened, or one whose every changed file is one no\n"
         out += "          compiler ladder builds" + (", the README counting as one unless its C++ examples changed" if examples else "") + "; 'false' only then.\n"
-        out += "        value: ${{ jobs.changes.outputs.build }}\n\npermissions:\n  contents: read\n\njobs:\n  changes:\n    runs-on: ubuntu-24.04\n"
-        out += "    outputs:\n      build: ${{ steps.changes.outputs.build }}\n    steps:\n"
+        out += "        value: ${{ jobs.changes.outputs.build }}\n"
+        out += "      coverage:\n        description: The same, but 'true' also where the Coverage workflow itself changed.\n"
+        out += "        value: ${{ jobs.changes.outputs.coverage }}\n\npermissions:\n  contents: read\n\njobs:\n  changes:\n    runs-on: ubuntu-24.04\n"
+        out += "    outputs:\n      build: ${{ steps.changes.outputs.build }}\n      coverage: ${{ steps.changes.outputs.coverage }}\n    steps:\n"
         out += f"      - uses: {self.action('actions/checkout')}\n        if: github.event_name == 'pull_request'\n        with:\n          persist-credentials: false\n          fetch-depth: 0\n\n"
         out += "      - id: changes\n        env:\n          EVENT: ${{ github.event_name }}\n          AUTHOR: ${{ github.event.pull_request.user.login }}\n          BASE: ${{ github.event.pull_request.base.sha }}\n"
         out += "        run: |\n          set -euo pipefail\n"
-        out += "          if [ \"${EVENT}\" != pull_request ]; then\n            echo \"build=true\" >> \"${GITHUB_OUTPUT}\"\n            exit 0\n          fi\n"
+        out += "          if [ \"${EVENT}\" != pull_request ]; then\n            printf '%s\\n' build=true coverage=true >> \"${GITHUB_OUTPUT}\"\n            exit 0\n          fi\n"
         out += comment("Dependabot bumps no pin a ladder reads: a rendered stub's pins move with cpp-ci, through the manifest.", 10)
-        out += "          if [ \"${AUTHOR}\" = 'dependabot[bot]' ]; then\n            echo \"build=false\" >> \"${GITHUB_OUTPUT}\"\n            exit 0\n          fi\n"
+        out += "          if [ \"${AUTHOR}\" = 'dependabot[bot]' ]; then\n            printf '%s\\n' build=false coverage=false >> \"${GITHUB_OUTPUT}\"\n            exit 0\n          fi\n"
         out += "          git diff --name-only \"${BASE}\" HEAD > \"${RUNNER_TEMP}/changed\"\n"
         out += f"          unbuilt='{'|'.join(unbuilt)}'\n"
         out += f"          unbuilt=\"${{unbuilt}}\"'|^\\.github/workflows/({workflows})\\.yml$'\n"
@@ -417,7 +424,9 @@ class Renderer:
         out += "          build=false\n          if grep -qvE \"${unbuilt}\" \"${RUNNER_TEMP}/changed\"; then\n            build=true\n"
         if examples:
             out += "          elif grep -qx 'README\\.md' \"${RUNNER_TEMP}/changed\" && ! cmp -s <(examples \"${BASE}\") <(examples HEAD); then\n            build=true\n"
-        out += "          fi\n          echo \"build=${build}\" >> \"${GITHUB_OUTPUT}\"\n"
+        out += "          fi\n          coverage=\"${build}\"\n"
+        out += "          if grep -qx '\\.github/workflows/coverage\\.yml' \"${RUNNER_TEMP}/changed\"; then\n            coverage=true\n          fi\n"
+        out += "          printf '%s\\n' build=\"${build}\" coverage=\"${coverage}\" >> \"${GITHUB_OUTPUT}\"\n"
         return out
 
     def canary_workflows(self) -> list[str]:

@@ -15,7 +15,7 @@
       "label": "17-SVN",
       "version": "17",
       "trunk": "true",
-      "test_suite": "8d5ffdd47e35f8354d0ac3f883b555ba51bf8a6a"
+      "test_suite": "d0b85e1ed4b8d25ea52b05989268a9bda64a680c"
     }
   },
   "clang": {
@@ -43,7 +43,7 @@
       "gcc_version": "17",
       "gcc_trunk": "true",
       "cxxflags": "--gcc-toolchain=/opt/gcc-latest",
-      "test_suite": "834f1f315ce1aa5b6614c2fbb46eebbad461ad1c"
+      "test_suite": "dea50c82223f174d06a6fd61bae7810783e37ec7"
     }
   },
   "apple-clang": {
