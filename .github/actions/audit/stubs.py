@@ -42,6 +42,8 @@ The manifest's keys:
   [own.W]        a workflow of the caller's own; canary = true has the canary dispatch it
   [readme]       repository: the caller's owner/name, for its badges; msvc_floor: the oldest MSVC 2022 it supports, as
                  17.11. With it, the README's CI tables render between two marker lines the caller places in README.md
+  omit           the rendered workflows a caller has no use for, out of OMITTABLE: a repository of programs rather than of
+                 a library has nothing for a browser or a phone to run, and nothing to install and consume
   repository     the caller's owner/name, where neither [readme] nor the prefix, lowered and hyphenated, gives it
   gitignore      patterns of the caller's own, appended to the shared .gitignore
 
@@ -140,6 +142,9 @@ LEGS = {
 # Rendered whatever the manifest says, besides the ladders and the analyses.
 CHECKS = ["actionlint", "audit", "canary", "changes", "claims", "clang-format", "codeql", "compile-budget", "consumption", "coverage", "pages", "scorecard"]
 
+# What a manifest may omit. Every other workflow is a check that any repository passes.
+OMITTABLE = ["emscripten", "android", "ios", "s390x", "compile-budget", "consumption", "pages"]
+
 README = "README.md"
 README_BEGIN = "<!-- cpp-ci: begin of what renders from .github/cpp-ci.toml -->"
 README_END = "<!-- cpp-ci: end of what renders from .github/cpp-ci.toml -->"
@@ -209,6 +214,12 @@ class Renderer:
         for name in self.own:
             if name in self.rendered_names():
                 raise ManifestError(f"{MANIFEST}: [own.{name}] is a workflow cpp-ci renders")
+        self.omit = manifest.get("omit", [])
+        if not isinstance(self.omit, list) or not set(self.omit) <= set(OMITTABLE):
+            raise ManifestError(f"{MANIFEST}: omit is a list out of {', '.join(OMITTABLE)}")
+        for name in self.omit:
+            if name in self.ladders or name in self.jobs:
+                raise ManifestError(f"{MANIFEST}: {name} is omitted, and has settings")
         self.pins = self.third_party_pins()
 
     # What cpp-ci itself pins, so that a stub's third-party action moves with cpp-ci's own Dependabot.
@@ -432,7 +443,7 @@ class Renderer:
     def canary_workflows(self) -> list[str]:
         dispatched = list(LADDERS) + ["sanitizers", "clang-tidy", "msvc-analyze", "consumption"]
         dispatched += [name for name, spec in self.own.items() if spec.get("canary")]
-        return [f"{name}.yml" for name in dispatched]
+        return [f"{name}.yml" for name in dispatched if name not in self.omit]
 
     def canary(self) -> str:
         dispatch = self.cron("canary")
@@ -585,18 +596,21 @@ class Renderer:
         legs = dict(re.findall(r'"(\d+)": \{"runner": "[^"]+", "xcode": "Xcode_([^"]+)"', (self.cpp_ci / ".github/workflows/ios.yml").read_text(encoding="utf-8")))
         if not set(releases) <= legs.keys():
             raise ManifestError(f"{MANIFEST}: [ladders.ios] names an iOS release ios.yml has no leg for")
-        return [
+        rows = [
             ["s390x", "GCC", "libstdc++", self.given("s390x", "s390x.yml", "gcc_version"), "`qemu-s390x`", self.badge("s390x")],
             ["WebAssembly", "Emscripten", "libc++", self.given("emscripten", "emscripten.yml", "emsdk_version"), "node", self.badge("emscripten")],
             ["Android", "Clang", "libc++", f"NDK {ndk}", f"API {apis}, under `qemu-aarch64`", self.badge("android")],
             ["iOS", "Apple Clang", "libc++", "Xcode " + ", ".join(legs[release] for release in releases), f"iOS {', '.join(releases)}, in the Simulator", self.badge("ios")],
         ]
+        return [row for name, row in zip(("s390x", "emscripten", "android", "ios"), rows) if name not in self.omit]
 
     def readme_tables(self) -> str:
         toolchains = json.loads((self.cpp_ci / ".github/actions/toolchain/toolchains.json").read_text(encoding="utf-8"))
         rows = [[platform, compiler, library] + [self.toolchain_cell(file, toolchains[family].get(rung), rung) for rung in RUNGS] + [self.badge(file)]
                 for platform, compiler, library, family, file in TOOLCHAIN_ROWS]
         out = self.table(["Platform", "Compiler", "Standard Library", "Stable", "Qualification", "Development", "Status"], rows)
+        if not self.target_rows():
+            return out
         out += "\nBeyond the three rungs, each of these targets builds with one toolchain release and runs the tests where the target runs:\n\n"
         out += self.table(["Target", "Compiler", "Standard Library", "Release", "Tests run under", "Status"], self.target_rows())
         return out
@@ -707,6 +721,7 @@ class Renderer:
         out = {f"{name}.yml": self.ladder(name) for name in LADDERS}
         out |= {f"{name}.yml": self.analysis(name) for name in ANALYSES}
         out |= {f"{name}.yml": getattr(self, name.replace("-", "_"))() for name in CHECKS}
+        out = {name: text for name, text in out.items() if name.removesuffix(".yml") not in self.omit}
         for name, text in out.items():
             for line in text.splitlines():
                 if line.lstrip().startswith("#") and len(line) > WIDTH:

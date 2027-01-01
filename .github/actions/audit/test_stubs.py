@@ -199,7 +199,26 @@ class Render(unittest.TestCase):
         self.assertIn("if: github.event.schedule == '11 8 * * 3' || inputs.phase == 'report'", canary)
 
 
+    def test_an_omitted_workflow_neither_renders_nor_is_dispatched_nor_has_a_row(self):
+        r = renderer('omit = ["ios", "consumption"]\n' + MANIFEST + '\n[readme]\nrepository = "rhalbersma/demo"\n')
+        rendered = r.render()
+        self.assertEqual(set(self.rendered) - set(rendered), {"ios.yml", "consumption.yml"})
+        self.assertNotIn("ios.yml", rendered["canary.yml"])
+        self.assertNotIn("consumption.yml", rendered["canary.yml"])
+        self.assertEqual([row[0] for row in r.target_rows()], ["s390x", "WebAssembly", "Android"])
+
+    def test_without_targets_the_readme_has_no_second_table(self):
+        r = renderer('omit = ["s390x", "emscripten", "android", "ios"]\n' + MANIFEST + '\n[readme]\nrepository = "rhalbersma/demo"\n')
+        self.assertNotIn("Beyond the three rungs", r.readme_tables())
+
+
 class Errors(unittest.TestCase):
+    def test_only_a_workflow_that_can_be_omitted_without_settings_is(self):
+        with self.assertRaisesRegex(stubs.ManifestError, "omit is a list out of"):
+            renderer('omit = ["gcc"]\n' + MANIFEST)
+        with self.assertRaisesRegex(stubs.ManifestError, "pages is omitted, and has settings"):
+            renderer('omit = ["pages"]\n' + MANIFEST + "\n[jobs.pages]\nwith = 'module_dir: doc'\n")
+
     def fails(self, text, message):
         with self.assertRaisesRegex(stubs.ManifestError, message):
             renderer(text).render()
