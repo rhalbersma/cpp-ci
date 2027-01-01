@@ -6,8 +6,8 @@
 
 # The audit, in the caller's checkout as the working directory: the caller's own check where RUN gives one, then the
 # stubs against .github/cpp-ci.toml, the include comments, the qualified ranges::, and the layering against LAYERING,
-# by default tools/layering.toml. Every check runs, and the script fails if any did. The Audit action and ci_local.py
-# both run it, so a local audit is the one CI runs.
+# by default tools/layering.toml, or none for a repository without headers to layer. Every check runs, and the script
+# fails if any did. The Audit action and ci_local.py both run it, so a local audit is the one CI runs.
 #
 #   RUN='python3 -I tools/audit.py' LAYERING=tools/layering.toml audit.sh
 
@@ -28,5 +28,7 @@ fi
 check "The stubs render from .github/cpp-ci.toml" python3 -I "${here}/stubs.py"
 check "Every name an include comment lists is used" python3 -I "${here}/include_comments.py"
 check "Every ranges:: says whose ranges it means" python3 -I "${here}/qualified_ranges.py"
-check "The headers are layered" python3 -I "${here}/../layering/layering.py" "${LAYERING:-tools/layering.toml}"
+if [ "${LAYERING:-}" != none ]; then
+        check "The headers are layered" python3 -I "${here}/../layering/layering.py" "${LAYERING:-tools/layering.toml}"
+fi
 exit "${status}"

@@ -26,7 +26,8 @@ inputs:
   layering:
     description: >
       The layering check's TOML configuration, relative to the caller's
-      checkout; layering.py's docstring gives the keys.
+      checkout; layering.py's docstring gives the keys. none skips the check,
+      for a repository of programs whose headers have no layers.
     required: false
     default: tools/layering.toml
 

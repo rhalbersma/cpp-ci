@@ -19,7 +19,7 @@ on:
         required: false
         default: ""
       layering:
-        description: The layering check's TOML configuration, relative to the caller's checkout.
+        description: The layering check's TOML configuration, relative to the caller's checkout, or none to skip it.
         type: string
         required: false
         default: tools/layering.toml
