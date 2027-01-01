@@ -280,6 +280,10 @@ on a comment past 120 columns. A repin is then one line of the manifest and a
 re-render, and two callers' stubs differ only where their manifests say so.
 The docstring of `stubs.py` lists the keys.
 
+A repository of programs rather than of a library can leave out what has no
+meaning for it: `omit = ["emscripten", "android", "ios", "consumption"]` renders
+none of these, and neither the canary nor the README's tables name them.
+
 Two ladders run only when the canary dispatches them: Apple Clang and iOS,
 whose runners come from GitHub's shared macOS arm64 pool, which cancels a
 queued job it cannot place before any step runs. Their stubs carry no
