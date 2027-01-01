@@ -6,9 +6,9 @@ colorlog==6.12.0 \
     --hash=sha256:2a7924c1dadf18b22a0eb8b06d1c7b01d5341707ec1641eb6fcc4fde0c3e8e5f \
     --hash=sha256:30d392604e9110045a2c2aeefc27d7a017abbab63f3a8aee594eac0801df784e
     # via gcovr
-gcovr==8.8 \
-    --hash=sha256:0320230a432c033c1a41f34ba943082f450008c789bee05d414e532f380fd788 \
-    --hash=sha256:a5c3e3d4a9c8ab4a95aa8e4b072fcaec7962b1d9fb2add3f10645f649ef29545
+gcovr==8.9 \
+    --hash=sha256:1f9edab3a07ba73ba31dde0c27f816cadb32fa5e7b7bde86ae72f7afdb8eaf00 \
+    --hash=sha256:d57511c97b6e10bd0f9fabc19abf073be7e63087b5aa0e383a0bc4e5f9f125bc
     # via -r requirements.in
 jinja2==3.1.6 \
     --hash=sha256:0137fb05990d35f1275a587e9aee6d56da821fc83491a0fb838183be43f66d6d \
