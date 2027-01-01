@@ -608,6 +608,12 @@ steps' conditions. Two inputs exist for it and serve any caller like it.
 tree, the reports and `exclude` are then relative, and `codecov: false` skips
 the upload for a repository Codecov does not know.
 
+A rendered stub skips the job on a pull request that changes nothing a ladder
+builds, through the `needed` input: the job is skipped inside `coverage.yml`,
+where its check is still reported and satisfies branch protection. CodeQL runs
+on every pull request, as the `CodeQL` check comes from its uploaded results and
+a skipped analysis uploads none.
+
 It sits on the stable `gcc` rung because what it measures is the code rather
 than the toolchain, and because `gcov` has to match the compiler that produced
 the data. Codecov's two checks, where a caller enables them, are that caller's

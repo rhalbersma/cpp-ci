@@ -10,8 +10,10 @@ checkout with inputs that workflow declares, the manifest's errors, and the chec
 import contextlib
 import io
 import json
+import os
 import pathlib
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -144,6 +146,45 @@ class Render(unittest.TestCase):
         self.assertIn("|^bench/'", changes)
         self.assertIn("(actionlint|audit|canary|claims|clang-format|codeql|compile-budget|consumption|coverage|fuzz|pages|scorecard)", changes)
         self.assertIn("examples()", changes)
+
+    def test_coverage_is_skipped_inside_the_shared_workflow_so_its_check_is_reported(self):
+        coverage = self.rendered["coverage.yml"]
+        self.assertIn("    needs: changes\n    uses: rhalbersma/cpp-ci/.github/workflows/coverage.yml@", coverage)
+        self.assertIn("      needed: ${{ needs.changes.outputs.coverage == 'true' }}\n", coverage)
+        self.assertNotIn("    if:", coverage)
+
+    def test_codeql_runs_on_every_pull_request(self):
+        self.assertNotIn("changes", self.rendered["codeql.yml"])
+
+    @unittest.skipIf(yaml is None, "PyYAML is not installed")
+    def test_the_changes_job_classifies_a_pull_request(self):
+        script = yaml.safe_load(self.rendered["changes.yml"])["jobs"]["changes"]["steps"][-1]["run"]
+        with tempfile.TemporaryDirectory() as scratch:
+            scratch = pathlib.Path(scratch)
+            repo, output = scratch / "repo", scratch / "output"
+            git = ["git", "-C", str(repo), "-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"]
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "base"], check=True)
+            base = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+
+            def classify(path, event="pull_request", author="someone"):
+                subprocess.run([*git, "reset", "-q", "--hard", base], check=True)
+                (repo / path).parent.mkdir(parents=True, exist_ok=True)
+                (repo / path).write_text("changed\n")
+                subprocess.run([*git, "add", "-A"], check=True)
+                subprocess.run([*git, "commit", "-q", "-m", "change"], check=True)
+                output.write_text("")
+                subprocess.run(["bash", "-c", script], cwd=repo, check=True,
+                               env={"PATH": os.environ["PATH"], "EVENT": event, "AUTHOR": author, "BASE": base,
+                                    "RUNNER_TEMP": str(scratch), "GITHUB_OUTPUT": str(output)})
+                return dict(line.split("=") for line in output.read_text().splitlines())
+
+            self.assertEqual(classify("CONTRIBUTING.md"), {"build": "false", "coverage": "false"})
+            self.assertEqual(classify("include/demo/a.hpp"), {"build": "true", "coverage": "true"})
+            self.assertEqual(classify(".github/workflows/coverage.yml"), {"build": "false", "coverage": "true"})
+            self.assertEqual(classify(".github/workflows/codeql.yml"), {"build": "false", "coverage": "false"})
+            self.assertEqual(classify("include/demo/a.hpp", author="dependabot[bot]"), {"build": "false", "coverage": "false"})
+            self.assertEqual(classify("CONTRIBUTING.md", event="schedule"), {"build": "true", "coverage": "true"})
 
     def test_the_canary_dispatches_the_ladders_and_the_callers_own_and_reads_back_six_hours_later(self):
         canary = self.rendered["canary.yml"]
