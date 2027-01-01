@@ -47,18 +47,18 @@ jobs:
 
       - name: Install Emscripten
         if: inputs.module_dir != ''
-        uses: rhalbersma/cpp-ci/.github/actions/install-emsdk@fd55194f2ce03bd16330015752b4f356fe7fb628
+        uses: rhalbersma/cpp-ci/.github/actions/install-emsdk@4e9f968f233ae090b62e851c54c3516706ba7462
         with:
           version: ${{ inputs.emsdk_version }}
 
       - name: Locate the overlay triplets
         if: inputs.module_dir != ''
         id: overlay
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-overlay@fd55194f2ce03bd16330015752b4f356fe7fb628
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-overlay@4e9f968f233ae090b62e851c54c3516706ba7462
 
       - name: Install CMake
         if: inputs.module_dir != ''
-        uses: rhalbersma/cpp-ci/.github/actions/install-cmake@fd55194f2ce03bd16330015752b4f356fe7fb628
+        uses: rhalbersma/cpp-ci/.github/actions/install-cmake@4e9f968f233ae090b62e851c54c3516706ba7462
 
       # The one that emscripten.yml saves, which holds the same ports.
       - name: Restore vcpkg binary cache
@@ -71,11 +71,11 @@ jobs:
 
       - name: Check out vcpkg at the pinned commit
         if: inputs.module_dir != ''
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@fd55194f2ce03bd16330015752b4f356fe7fb628
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@4e9f968f233ae090b62e851c54c3516706ba7462
 
       - name: Install the dependencies
         if: inputs.module_dir != ''
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@fd55194f2ce03bd16330015752b4f356fe7fb628
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@4e9f968f233ae090b62e851c54c3516706ba7462
         with:
           triplet: ${{ env.TRIPLET }}
           overlay_triplets: ${{ steps.overlay.outputs.triplets }}
