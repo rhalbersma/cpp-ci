@@ -98,16 +98,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Emscripten
-        uses: rhalbersma/cpp-ci/.github/actions/install-emsdk@fd55194f2ce03bd16330015752b4f356fe7fb628
+        uses: rhalbersma/cpp-ci/.github/actions/install-emsdk@4e9f968f233ae090b62e851c54c3516706ba7462
         with:
           version: ${{ inputs.emsdk_version }}
 
       - name: Locate the overlay triplets
         id: overlay
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-overlay@fd55194f2ce03bd16330015752b4f356fe7fb628
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-overlay@4e9f968f233ae090b62e851c54c3516706ba7462
 
       # At or above 4.2, the callers' floor; it does nothing where the image carries one.
-      - uses: rhalbersma/cpp-ci/.github/actions/install-cmake@fd55194f2ce03bd16330015752b4f356fe7fb628
+      - uses: rhalbersma/cpp-ci/.github/actions/install-cmake@4e9f968f233ae090b62e851c54c3516706ba7462
 
       - name: Report toolchain versions
         run: |
@@ -125,10 +125,10 @@ jobs:
 
       # vcpkg at this repository's pin rather than the image's, so every leg resolves the same ports.
       - name: Check out vcpkg at the pinned commit
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@fd55194f2ce03bd16330015752b4f356fe7fb628
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@4e9f968f233ae090b62e851c54c3516706ba7462
 
       - name: Install the test dependencies
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@fd55194f2ce03bd16330015752b4f356fe7fb628
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@4e9f968f233ae090b62e851c54c3516706ba7462
         with:
           triplet: ${{ env.TRIPLET }}
           features: ${{ inputs.vcpkg_features }}
