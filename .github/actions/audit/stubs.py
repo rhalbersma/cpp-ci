@@ -33,7 +33,8 @@ The manifest's keys:
                  [ladders.L.extra.J] a leg of the caller's own, with comment and with
   [jobs.W]       with: verbatim YAML inputs for workflow W's one job, as clang-format or coverage
   [claims]       jobs: verbatim YAML jobs of the caller's own, run weekly beside the README matrix and reported with it
-  [audit]        run: a shell command of the caller's own, checked before the shared ones; layering: its config
+  [audit]        run: a shell command of the caller's own, checked before the shared ones; layering: its config,
+                 or none to skip that check
   [local.L]      a local leg L of the caller's own for tools/ci-local.sh: run, the shell command; what, what it checks;
                  after, "format" to run among the checks or "stable" after the stable rung's suites
   [setup]        requirements: the caller's pip requirement files, hash-pinned, for tools/setup-toolchain.sh; boost:
