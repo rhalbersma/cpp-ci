@@ -14,6 +14,9 @@
 # by default for iOS, and ctest runs each through ios-simulator-run.sh inside
 # the simulator the workflow booted, on that iOS release's own libc++.
 set(CMAKE_SYSTEM_NAME iOS)
+# CMake leaves the processor of a cross build empty, and Boost.Context then
+# takes its x86_64 assembly.
+set(CMAKE_SYSTEM_PROCESSOR arm64)
 set(CMAKE_OSX_SYSROOT iphonesimulator)
 set(CMAKE_OSX_ARCHITECTURES arm64)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "$ENV{VCPKG_IOS_DEPLOYMENT_TARGET}")
