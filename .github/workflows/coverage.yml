@@ -131,15 +131,15 @@ jobs:
 
     steps:
       # First, as the checkout needs its git. Where there is no container it does nothing.
-      - uses: rhalbersma/cpp-ci/.github/actions/debian-setup@4e9f968f233ae090b62e851c54c3516706ba7462
+      - uses: rhalbersma/cpp-ci/.github/actions/debian-setup@019355c83d0416ed85bd7561bc3953b1ef98b384
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@4e9f968f233ae090b62e851c54c3516706ba7462
+      - uses: rhalbersma/cpp-ci/.github/actions/apt-retry@019355c83d0416ed85bd7561bc3953b1ef98b384
 
       - name: Resolve the toolchain on this rung
         id: toolchain
-        uses: rhalbersma/cpp-ci/.github/actions/toolchain@4e9f968f233ae090b62e851c54c3516706ba7462
+        uses: rhalbersma/cpp-ci/.github/actions/toolchain@019355c83d0416ed85bd7561bc3953b1ef98b384
         with:
           toolchain: gcc
           tier: ${{ inputs.gcc_tier }}
@@ -153,13 +153,13 @@ jobs:
           exit 1
 
       - name: Install GCC
-        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@4e9f968f233ae090b62e851c54c3516706ba7462
+        uses: rhalbersma/cpp-ci/.github/actions/install-gcc@019355c83d0416ed85bd7561bc3953b1ef98b384
         with:
           version: ${{ steps.toolchain.outputs.version }}
           trunk: ${{ steps.toolchain.outputs.trunk }}
 
       - name: Install gcovr
-        uses: rhalbersma/cpp-ci/.github/actions/install-gcovr@4e9f968f233ae090b62e851c54c3516706ba7462
+        uses: rhalbersma/cpp-ci/.github/actions/install-gcovr@019355c83d0416ed85bd7561bc3953b1ef98b384
 
       - name: Name the toolchain
         env:
@@ -174,7 +174,7 @@ jobs:
           echo "VCPKG_DEFAULT_BINARY_CACHE=$GITHUB_WORKSPACE/vcpkg-cache" >> "$GITHUB_ENV"
 
       # At or above 4.2, the callers' floor; it does nothing where the image carries one.
-      - uses: rhalbersma/cpp-ci/.github/actions/install-cmake@4e9f968f233ae090b62e851c54c3516706ba7462
+      - uses: rhalbersma/cpp-ci/.github/actions/install-cmake@019355c83d0416ed85bd7561bc3953b1ef98b384
 
       - name: Report toolchain versions
         run: |
@@ -196,10 +196,10 @@ jobs:
 
       # vcpkg at this repository's pin rather than the image's, so every leg resolves the same ports.
       - name: Check out vcpkg at the pinned commit
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@4e9f968f233ae090b62e851c54c3516706ba7462
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-setup@019355c83d0416ed85bd7561bc3953b1ef98b384
 
       - name: Install the test dependencies
-        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@4e9f968f233ae090b62e851c54c3516706ba7462
+        uses: rhalbersma/cpp-ci/.github/actions/vcpkg-install@019355c83d0416ed85bd7561bc3953b1ef98b384
         with:
           triplet: ${{ inputs.vcpkg_triplet }}
           features: ${{ inputs.vcpkg_features }}
@@ -268,7 +268,7 @@ jobs:
       # before pushing; the script carries the reasons for each exclusion.
       - name: Generate coverage report
         id: report
-        uses: rhalbersma/cpp-ci/.github/actions/gcovr@4e9f968f233ae090b62e851c54c3516706ba7462
+        uses: rhalbersma/cpp-ci/.github/actions/gcovr@019355c83d0416ed85bd7561bc3953b1ef98b384
         with:
           gcov: ${{ env.TOOLCHAIN_GCOV }}
           working_directory: ${{ inputs.source_dir }}
